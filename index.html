@@ -6960,6 +6960,12 @@ three/build/three.module.js:
     if(!target){ gameState = 'idle'; hideReelPanel(); return; }
     var sp = target.sp;
     var len = Math.round(rand(sp.smin, sp.smax));
+    try {
+      window.dispatchEvent(new CustomEvent('miemie:catch', { detail: {
+        id: sp.id, name: sp.name, category: sp.cat, habitat: hab || sp.habitat,
+        rarity: sp.rarity, length: len, minLength: sp.smin, maxLength: sp.smax
+      }}));
+    } catch(e) {}
     var isNew = !unlocked[sp.id];
     unlocked[sp.id] = 1;
     if(isNew){ saveDex(); sfx.newDex(); }
@@ -7726,6 +7732,22 @@ three/build/three.module.js:
     img.src = url;
   }
 
+
+  /* ================= 扩展系统桥接 API ================= */
+  window.MiemieGameAPI = {
+    getGold: function(){ return gold; },
+    spendGold: function(n){
+      n = Math.max(0, Math.floor(Number(n) || 0));
+      if(gold < n) return false;
+      gold -= n; saveRods(); updateGoldHud(); return true;
+    },
+    addGold: function(n){
+      n = Math.max(0, Math.floor(Number(n) || 0));
+      gold += n; saveRods(); updateGoldHud(); return gold;
+    },
+    getFishBag: function(){ return fishBag; }
+  };
+
   loadOutfits();
   loadPort();
   loadHunger();
@@ -7768,5 +7790,207 @@ three/build/three.module.js:
   requestAnimationFrame(animate);
 })();
 </script>
+
+<style id="miemie-expansion-style">
+#mxDock{position:fixed;z-index:30;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:6px;max-width:96vw;padding:7px;border:1px solid rgba(255,255,255,.22);border-radius:18px;background:rgba(28,24,58,.78);backdrop-filter:blur(14px);box-shadow:0 8px 28px #08051d66}
+.mx-btn{border:1px solid #ffffff26;background:#ffffff12;color:#fff;border-radius:12px;padding:9px 11px;font:700 12px inherit;white-space:nowrap;cursor:pointer}
+.mx-btn:active{transform:scale(.97)} .mx-btn.primary{background:#7a67d9;border-color:#b9aaff}
+#mxWeather{position:fixed;z-index:8;right:12px;top:62px;padding:7px 11px;border-radius:12px;background:#211b4e99;border:1px solid #ffffff2b;color:#fff;font-size:12px;pointer-events:none;backdrop-filter:blur(8px)}
+#mxPanel{position:fixed;z-index:40;inset:5% 5%;max-width:850px;margin:auto;max-height:90%;overflow:auto;border:1px solid #ffffff35;border-radius:22px;background:linear-gradient(145deg,#292354f5,#17152ff7);box-shadow:0 20px 80px #0009;color:#fff;padding:16px;display:none}
+#mxPanel.open{display:block}
+.mx-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.mx-head h2{font-size:20px;margin:0}.mx-close{border:0;border-radius:10px;padding:8px 12px;background:#ffffff20;color:#fff}
+.mx-tabs{display:flex;gap:6px;overflow-x:auto;padding:3px 0 10px}
+.mx-tab{border:1px solid #ffffff25;background:#ffffff0d;color:#e8e3ff;padding:8px 11px;border-radius:10px;white-space:nowrap}
+.mx-tab.active{background:#7464c9;color:white}
+.mx-content{font-size:14px;line-height:1.55}
+.mx-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:9px}
+.mx-card{padding:12px;border:1px solid #ffffff1f;border-radius:14px;background:#ffffff0c}
+.mx-card h3{margin:0 0 6px;font-size:15px}.mx-muted{color:#c1badc;font-size:12px}
+.mx-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:9px}
+.mx-action{border:1px solid #ffffff2b;background:#ffffff16;color:white;padding:7px 10px;border-radius:9px;font-size:12px}
+.mx-action:disabled{opacity:.4}
+.mx-stat{font-size:22px;font-weight:900;color:#ffe59a}
+.mx-notice{padding:10px 12px;background:#7b6bc533;border-radius:12px;margin:8px 0}
+#mxRain{position:fixed;inset:0;z-index:7;pointer-events:none;opacity:0;transition:opacity 1.5s}
+@media(max-width:600px){#mxPanel{inset:3% 3%;max-height:94%;padding:12px}.mx-btn{padding:8px 9px;font-size:11px}#mxDock{gap:4px}.mx-head h2{font-size:17px}}
+</style>
+<div id="mxWeather">☀️ 晴天 · 08:00</div>
+<canvas id="mxRain"></canvas>
+<nav id="mxDock" aria-label="小岛生活系统">
+  <button class="mx-btn" data-mx="fish">🐟 渔获</button>
+  <button class="mx-btn" data-mx="aquarium">🐠 水族馆</button>
+  <button class="mx-btn" data-mx="quests">📜 任务</button>
+  <button class="mx-btn" data-mx="map">🗺️ 地图</button>
+  <button class="mx-btn" data-mx="home">🏡 家园</button>
+  <button class="mx-btn" data-mx="pet">🐾 宠物</button>
+  <button class="mx-btn" data-mx="boat">⛵ 渔船</button>
+  <button class="mx-btn" data-mx="contest">🏆 比赛</button>
+</nav>
+<section id="mxPanel" aria-modal="true" role="dialog">
+  <div class="mx-head"><h2 id="mxTitle">小岛生活</h2><button class="mx-close" id="mxClose">关闭 ✕</button></div>
+  <div class="mx-tabs" id="mxTabs"></div>
+  <div class="mx-content" id="mxContent"></div>
+</section>
+<script id="miemie-expansion">
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const KEY='miemie_expansion_v1';
+const defaults={
+  catches:[], aquarium:[], decor:[], pet:{type:'小狗',bond:0,hunger:70}, boat:{level:0},
+  unlockedZones:['主岛','淡水河谷','海滨沙滩','港口'], quests:[], completed:[],
+  gameMinutes:8*60, day:1, weather:'晴天', weatherTick:0, lastWeather:'晴天',
+  records:{maxWeight:0,maxLength:0,total:0}, contestBest:0
+};
+let data;
+try{data=Object.assign({},defaults,JSON.parse(localStorage.getItem(KEY)||'{}'));}catch(e){data={...defaults};}
+data.pet=Object.assign({},defaults.pet,data.pet||{});
+data.boat=Object.assign({},defaults.boat,data.boat||{});
+data.records=Object.assign({},defaults.records,data.records||{});
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data));}catch(e){toast('存档空间不足，请清理浏览器空间。');}}
+function gold(){return window.MiemieGameAPI?window.MiemieGameAPI.getGold():0;}
+function spend(n){return !!(window.MiemieGameAPI&&window.MiemieGameAPI.spendGold(n));}
+function toast(t){let el=$('mxToast');if(!el){el=document.createElement('div');el.id='mxToast';el.style.cssText='position:fixed;z-index:60;left:50%;top:18%;transform:translateX(-50%);padding:10px 16px;background:#27204feF;border:1px solid #ffffff55;border-radius:12px;color:white;pointer-events:none';document.body.appendChild(el);}el.textContent=t;el.style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.style.display='none',2300);}
+function weightFor(length){let v=Math.max(.01,Math.pow(length,3)*0.0000048*(0.72+Math.random()*.56));return Math.round(v*100)/100;}
+function catchFish(e){
+ const f=e.detail||{}; if(!f.id)return;
+ const weight=weightFor(f.length);
+ const rec={uid:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),id:f.id,name:f.name,
+  habitat:f.habitat,category:f.category,rarity:f.rarity,length:f.length,weight,day:data.day,
+  time:formatTime(),weather:data.weather,zone:f.habitat==='sea'?'海滨沙滩':'淡水河谷',status:'inventory'};
+ data.catches.unshift(rec); if(data.catches.length>300)data.catches.length=300;
+ data.records.total++; data.records.maxWeight=Math.max(data.records.maxWeight,weight);
+ data.records.maxLength=Math.max(data.records.maxLength,f.length);
+ save(); if($('mxPanel').classList.contains('open')&&active==='fish')render();
+}
+window.addEventListener('miemie:catch',catchFish);
+function formatTime(){let h=Math.floor(data.gameMinutes/60)%24,m=Math.floor(data.gameMinutes%60);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');}
+const weatherIcons={'晴天':'☀️','多云':'⛅','下雨':'🌧️','大雾':'🌫️','雷雨':'⛈️'};
+const weatherList=['晴天','多云','下雨','大雾','雷雨'];
+function changeWeather(){data.weather=weatherList[Math.floor(Math.random()*weatherList.length)];data.weatherTick=0;save();applyWeather();}
+function applyWeather(){
+ $('mxWeather').textContent=weatherIcons[data.weather]+' '+data.weather+' · '+formatTime()+' · 第'+data.day+'天';
+ $('mxRain').style.opacity=(data.weather==='下雨'||data.weather==='雷雨')?'.55':'0';
+}
+let rainCtx=$('mxRain').getContext('2d'), drops=[];
+function rainFrame(){
+ const c=$('mxRain'),w=c.width=innerWidth,h=c.height=innerHeight;
+ if(drops.length<100)for(let i=0;i<100;i++)drops.push({x:Math.random()*w,y:Math.random()*h,l:8+Math.random()*15,s:4+Math.random()*8});
+ rainCtx.clearRect(0,0,w,h);rainCtx.strokeStyle='#c8dcff99';rainCtx.lineWidth=1;
+ for(const d of drops){rainCtx.beginPath();rainCtx.moveTo(d.x,d.y);rainCtx.lineTo(d.x-3,d.y+d.l);rainCtx.stroke();d.y+=d.s;d.x-=1.5;if(d.y>h){d.y=-20;d.x=Math.random()*w;}}
+ requestAnimationFrame(rainFrame);
+}
+requestAnimationFrame(rainFrame);
+let last=performance.now();
+function clock(now){
+ const dt=Math.min(1,(now-last)/1000);last=now;
+ if(!document.hidden && !document.getElementById('startScreen')?.classList.contains('hidden')){
+   // Menu time is paused until the player starts; the clock runs only during active play.
+ } else if(!document.hidden){
+   data.gameMinutes+=dt; data.weatherTick+=dt;
+   if(data.gameMinutes>=1440){data.gameMinutes-=1440;data.day++;}
+   if(data.weatherTick>=240){changeWeather();}
+   if(Math.floor(data.gameMinutes)%5===0 && Math.floor(data.gameMinutes)!==clock.lastSaved){clock.lastSaved=Math.floor(data.gameMinutes);save();}
+   applyWeather();
+ }
+ requestAnimationFrame(clock);
+}
+requestAnimationFrame(clock);
+function el(tag,cls,txt){let n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;}
+function btn(label,fn,disabled){let b=el('button','mx-action',label);b.disabled=!!disabled;b.addEventListener('click',fn);return b;}
+function card(title,desc){let c=el('article','mx-card');c.append(el('h3','',title),el('div','mx-muted',desc||''));return c;}
+let active='fish';
+const tabs=[['fish','渔获'],['aquarium','水族馆'],['quests','任务'],['map','地图'],['home','家园'],['pet','宠物'],['boat','渔船'],['contest','比赛']];
+function open(tab){active=tab;$('mxPanel').classList.add('open');render();}
+function close(){$('mxPanel').classList.remove('open');}
+$('mxClose').addEventListener('click',close);
+$('mxDock').addEventListener('click',e=>{let b=e.target.closest('[data-mx]');if(b)open(b.dataset.mx);});
+function render(){
+ const titleMap={fish:'渔获档案',aquarium:'水族馆与收藏',quests:'居民任务',map:'世界探索',home:'家园装修',pet:'宠物伙伴',boat:'渔船经营',contest:'钓鱼比赛'};
+ $('mxTitle').textContent=titleMap[active]||'小岛生活';
+ $('mxTabs').replaceChildren(...tabs.map(([id,label])=>{let b=el('button','mx-tab'+(active===id?' active':''),label);b.onclick=()=>{active=id;render();};return b;}));
+ const root=$('mxContent');root.replaceChildren();
+ ({fish:renderFish,aquarium:renderAquarium,quests:renderQuests,map:renderMap,home:renderHome,pet:renderPet,boat:renderBoat,contest:renderContest}[active]||renderFish)(root);
+}
+function renderFish(root){
+ let stat=card('个人垂钓纪录',`累计捕获 ${data.records.total} 条 · 最大重量 ${data.records.maxWeight.toFixed(2)} kg · 最长 ${data.records.maxLength} cm`);
+ root.append(stat);
+ if(!data.catches.length){root.append(el('div','mx-notice','还没有渔获记录。走到河边或海边钓上第一条鱼吧！'));return;}
+ data.catches.slice(0,60).forEach(f=>{
+  let c=card(f.name,`${f.weight.toFixed(2)} kg · ${f.length} cm · ${f.zone} · ${f.weather} · 第${f.day}天 ${f.time}`);
+  let a=el('div','mx-actions');
+  if(f.status==='inventory'){a.append(btn('放入水族馆',()=>{if(data.aquarium.length>=aquariumCapacity()){toast('鱼缸容量已满，请先升级或整理。');return;}f.status='aquarium';data.aquarium.push(f.uid);save();render();}));a.append(btn('出售 +'+fishPrice(f),()=>{if(window.MiemieGameAPI){window.MiemieGameAPI.addGold(fishPrice(f));f.status='sold';save();toast('已出售 '+f.name);render();}}));}
+  else a.append(el('span','mx-muted',f.status==='aquarium'?'已收藏于水族馆':'已出售'));
+  c.append(a);root.append(c);
+ });
+}
+function aquariumCapacity(){return 4+data.boat.level*2;}
+function fishPrice(f){return Math.max(2,Math.round(5+f.weight*3+(f.rarity||1)*2));}
+function renderAquarium(root){
+ root.append(el('div','mx-notice',`家庭鱼缸容量 ${data.aquarium.length}/${aquariumCapacity()}。图鉴记录永久保留；实际渔获可在背包与水族馆之间管理。`));
+ let fish=data.aquarium.map(id=>data.catches.find(f=>f.uid===id)).filter(Boolean);
+ if(!fish.length)root.append(el('div','mx-muted','鱼缸暂时空着。先去钓鱼，再把喜欢的鱼放进来吧。'));
+ fish.forEach(f=>{let c=card('🐠 '+f.name,`${f.weight.toFixed(2)} kg · ${f.length} cm`);c.append(btn('放回背包',()=>{f.status='inventory';data.aquarium=data.aquarium.filter(x=>x!==f.uid);save();render();}));root.append(c);});
+ const upgrade=card('鱼缸扩容',`当前容量 ${aquariumCapacity()} 条 · 下一级增加 2 个位置`);
+ upgrade.append(btn('升级鱼缸（'+(80+data.boat.level*40)+' 金币）',()=>{let cost=80+data.boat.level*40;if(spend(cost)){data.boat.level++;save();toast('鱼缸容量已扩展！');render();}else toast('金币不足。')}));
+ root.append(upgrade);
+}
+const taskTemplates=[
+ {name:'河谷观察员',desc:'捕获 3 条淡水鱼',goal:3,type:'fresh',reward:45},
+ {name:'海滨收藏家',desc:'捕获 2 条海水鱼',goal:2,type:'sea',reward:55},
+ {name:'大鱼挑战',desc:'钓到一条重量超过 2 kg 的鱼',goal:1,type:'heavy',reward:70},
+ {name:'尺寸纪录',desc:'钓到一条长度超过 60 cm 的鱼',goal:1,type:'long',reward:60}
+];
+function ensureQuest(){if(!data.quests.length){data.quests=taskTemplates.slice(0,3).map((q,i)=>({...q,id:'q'+data.day+'_'+i,progress:0,done:false}));save();}}
+ensureQuest();
+function renderQuests(root){
+ root.append(el('div','mx-notice','居民会定期发布垂钓委托。完成任务获得金币；任务进度由实际捕获记录更新。'));
+ data.quests.forEach(q=>{let c=card(q.name,q.desc);c.append(el('div','mx-muted',`进度 ${Math.min(q.progress,q.goal)}/${q.goal} · 奖励 ${q.reward} 金币`));let a=el('div','mx-actions');a.append(btn(q.done?'已领取':'领取奖励',()=>{if(q.progress>=q.goal&&!q.done){q.done=true;if(window.MiemieGameAPI)window.MiemieGameAPI.addGold(q.reward);data.completed.push(q.id);save();toast('任务完成，获得 '+q.reward+' 金币！');render();}else toast('还没有完成任务哦。');},q.done||q.progress<q.goal));c.append(a);root.append(c);});
+ root.append(btn('刷新一组居民委托（每日一次）',()=>{if(data.questRefreshDay===data.day){toast('今天已经刷新过了。');return;}data.questRefreshDay=data.day;data.quests=taskTemplates.map((q,i)=>({...q,id:'q'+data.day+'r'+i,progress:0,done:false}));save();render();}));
+}
+window.addEventListener('miemie:catch',e=>{
+ const f=e.detail||{};
+ data.quests.forEach(q=>{if(q.done)return;if((q.type==='fresh'&&f.habitat==='river')||(q.type==='sea'&&f.habitat==='sea')||(q.type==='heavy'&&weightFor(0)>=0)|| (q.type==='long'&&f.length>=60)){if(q.type==='heavy'){let last=data.catches[0];if(last&&last.weight>2)q.progress++;}else q.progress++;}});
+ save();
+});
+function renderMap(root){
+ root.append(el('div','mx-notice','主岛区域可自由探索；远海和特殊岛屿通过渔船航行解锁。地图进度会保存在本地存档。'));
+ const zones=[['主岛','中央营地、淡水河谷、海滨沙滩和港口。',0],['瀑布洞穴','隐藏淡水钓点与漂流瓶。',0],['森林秘境','特殊溪流、森林居民与收藏品。',120],['神秘海湾','珊瑚礁和珍稀海水鱼。',220],['深海遗迹','远海探索与传说鱼类线索。',400]];
+ zones.forEach(([name,desc,cost])=>{let unlocked=data.unlockedZones.includes(name);let c=card((unlocked?'🟢 ':'🔒 ')+name,desc);c.append(btn(unlocked?'已解锁':`解锁（${cost} 金币）`,()=>{if(unlocked)return;if(name==='神秘海湾'&&data.boat.level<1){toast('需要先升级渔船。');return;}if(name==='深海遗迹'&&data.boat.level<2){toast('需要二级渔船才能抵达。');return;}if(spend(cost)){data.unlockedZones.push(name);save();toast('发现新区域：'+name);render();}else toast('金币不足。');},unlocked));root.append(c);});
+}
+const furniture=[['木质书架',35],['海蓝地毯',45],['贝壳台灯',30],['小型鱼缸装饰',55],['露营椅',40],['花园长椅',65],['星星挂画',50],['珊瑚摆件',70]];
+function renderHome(root){
+ root.append(el('div','mx-notice','家园采用轻量网格摆放：购买家具后加入收藏，再点击“摆放”即可布置。布局保存在本地。'));
+ let owned=data.decor;
+ furniture.forEach(([name,cost])=>{let c=card(name,`家具 · ${cost} 金币`);let have=owned.some(x=>x.name===name);c.append(btn(have?'已拥有':'购买',()=>{if(have)return;if(spend(cost)){owned.push({name,placed:false});save();render();toast('已购买 '+name);}else toast('金币不足。')},have));if(have){let item=owned.find(x=>x.name===name);c.append(btn(item.placed?'收起':'摆放',()=>{item.placed=!item.placed;save();render();}));}root.append(c);});
+ let placed=owned.filter(x=>x.placed);root.append(el('div','mx-muted',`已摆放 ${placed.length} 件家具：${placed.map(x=>x.name).join('、')||'暂无'}`));
+}
+function renderPet(root){
+ const pets=['小狗','小猫','小鸟','小乌龟'];
+ root.append(el('div','mx-notice',`当前伙伴：${data.pet.type} · 亲密度 ${data.pet.bond} · 饱食度 ${data.pet.hunger}/100`));
+ pets.forEach(name=>{let c=card(name,name===data.pet.type?'你的当前伙伴':'可领养的伙伴');c.append(btn(name===data.pet.type?'当前伙伴':'领养（60 金币）',()=>{if(name===data.pet.type)return;if(spend(60)){data.pet.type=name;data.pet.bond=0;data.pet.hunger=70;save();render();toast('欢迎 '+name+' 加入小岛！');}else toast('金币不足。')},name===data.pet.type));root.append(c);});
+ let actions=card('日常互动','和宠物互动可以提高亲密度。');actions.append(btn('抚摸 +5 亲密度',()=>{data.pet.bond+=5;save();render();}),btn('喂食（10 金币）',()=>{if(spend(10)){data.pet.hunger=Math.min(100,data.pet.hunger+25);data.pet.bond+=2;save();render();}else toast('金币不足。')}));root.append(actions);
+}
+function renderBoat(root){
+ root.append(el('div','mx-notice',`渔船等级 Lv.${data.boat.level} · 主岛可步行探索，升级后可航行至更多远海区域。`));
+ const cost=[100,220,400][data.boat.level]||0;
+ let c=card('渔船升级',data.boat.level>=3?'已达到当前最高等级。':`升级费用 ${cost} 金币。升级会开放新的海域和更多鱼缸容量。`);
+ c.append(btn(data.boat.level>=3?'已满级':'升级渔船',()=>{if(data.boat.level>=3)return;if(spend(cost)){data.boat.level++;save();toast('渔船升级成功！');render();}else toast('金币不足。')},data.boat.level>=3));root.append(c);
+}
+function renderContest(root){
+ root.append(el('div','mx-notice','每次比赛以你本次报名后的新渔获计分。当前为个人单机挑战，不需要联网。'));
+ let c=card('最大重量挑战',`本次最佳：${data.contestBest.toFixed(2)} kg · 历史纪录：${data.records.maxWeight.toFixed(2)} kg`);
+ c.append(btn('报名参加（20 金币）',()=>{if(!spend(20)){toast('金币不足。');return;}data.contestStart=data.records.total;data.contestBest=0;data.contestActive=true;save();toast('比赛开始！接下来捕获的鱼将计入成绩。');render();}));
+ if(data.contestActive)c.append(el('div','mx-muted','比赛进行中：继续钓鱼，捕获结束后回来查看成绩。'),btn('结束比赛',()=>{data.contestActive=false;save();render();toast('比赛结束，最佳成绩 '+data.contestBest.toFixed(2)+' kg');}));
+ root.append(c);
+}
+window.addEventListener('miemie:catch',e=>{if(data.contestActive){let f=data.catches[0];if(f)data.contestBest=Math.max(data.contestBest,f.weight);save();}});
+$('mxWeather').addEventListener('click',()=>open('map'));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});
+applyWeather();
+})();
+</script>
+
 </body>
 </html>
