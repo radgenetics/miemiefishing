@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-<head><meta name="AIGC" content='{"Label":"1","ContentProducer":"001191110000802100433B10002","ProduceID":"384650808261226_1798297048_10f095277b4a68073df890f3f48dc8e4","ReservedCode1":"a574993566ebbc2cd7fefd4c0666f43c660b560831828325cf7c7037e2d4a076","ContentPropagator":"001191110000802100433B10002","PropagateID":"384650808261226_1798297048_10f095277b4a68073df890f3f48dc8e4","ReservedCode2":"a574993566ebbc2cd7fefd4c0666f43c660b560831828325cf7c7037e2d4a076"}'><style id="html-spec-visibility">[hidden]:not([hidden="until-found"]){display:none!important}</style>
+<head><meta name="AIGC" content='{"Label":"1","ContentProducer":"001191110000802100433B10002","ProduceID":"384650808261226_1798334535_07277fe6312b47559e348385cacc2c7f","ReservedCode1":"13bd4f144dc9269a73988ca676e7c0490c7e51bdf826af6747ade36e299a0807","ContentPropagator":"001191110000802100433B10002","PropagateID":"384650808261226_1798334535_07277fe6312b47559e348385cacc2c7f","ReservedCode2":"13bd4f144dc9269a73988ca676e7c0490c7e51bdf826af6747ade36e299a0807"}'><style id="html-spec-visibility">[hidden]:not([hidden="until-found"]){display:none!important}</style>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="《咩咩垂钓》——梦幻 3D 横屏钓鱼小游戏：带着小羊咩咩，在上方的青蓝河流与下方的沙滩大海之间钓起 87 种鱼类。">
@@ -170,11 +170,13 @@
 <header id="topHud">
   <div class="game-title">✦ <em>咩咩垂钓</em></div>
   <div class="hud-right">
+    <div class="pill-btn" id="hungerBadge" style="pointer-events:none;cursor:default">🍎 100% · 果子 0</div>
     <div class="pill-btn" id="loanBadge" style="pointer-events:none;cursor:default">房贷 0/5000</div>
     <div class="pill-btn" id="coinBadge" style="pointer-events:none;cursor:default">金币 <span id="coinVal">0</span> · 鱼篓 <span id="fishVal">0</span></div>
     <button id="dexBtn" class="pill-btn" type="button">图鉴 <span id="dexCount">0/89</span></button>
     <button id="outfitBtn" class="pill-btn" type="button">服装商城</button>
     <button id="showBtn" class="pill-btn" type="button">炫耀鱼</button>
+    <button id="eatBtn" class="pill-btn" type="button">吃果子</button>
     <button id="muteBtn" class="pill-btn" type="button" aria-label="音效开关">
       <svg class="ic-sound" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       <svg class="ic-muted hidden" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path d="M16.5 9.5l4 5m0-5l-4 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -220,7 +222,7 @@
 </div>
 <div id="outfitPanel" class="hidden" role="dialog" aria-modal="true" aria-label="小羊服装商城">
   <div class="dex-head">
-    <div class="dex-title">小羊服装商城 <span id="outfitOwned">0 / 62</span></div>
+    <div class="dex-title">小羊服装商城 <span id="outfitOwned">0 / 67</span></div>
     <button id="outfitClose" class="pill-btn" type="button">关闭</button>
   </div>
   <div class="outfit-grid" id="outfitGrid"></div>
@@ -4701,9 +4703,56 @@ three/build/three.module.js:
   };
 
   /* ================= UI：渔获栏 / 鱼卡 / 图鉴 ================= */
+  /* ================= 统一存档层（localStorage 不可用时自动回退到 URL hash / window.name，刷新不丢进度） ================= */
+  var memStore = {};
+  var hashStore = null;
+  function storeGet(key){
+    try{ var v = localStorage.getItem(key); if(v !== null && v !== undefined) return v; }catch(e){}
+    if(key in memStore) return memStore[key];
+    if(hashStore === null){
+      hashStore = false;
+      try{
+        var h = location.hash || '';
+        if(h.indexOf('save=') >= 0){
+          var raw = decodeURIComponent(h.slice(h.indexOf('save=') + 5));
+          var o = JSON.parse(raw);
+          if(o && typeof o === 'object') hashStore = o;
+        }
+      }catch(e){ hashStore = false; }
+      if(hashStore === false){
+        try{
+          if(window.name && window.name.indexOf('MMSAVE:') === 0){
+            var o2 = JSON.parse(window.name.slice(7));
+            if(o2 && typeof o2 === 'object') hashStore = o2;
+          }
+        }catch(e){}
+      }
+    }
+    if(hashStore && typeof hashStore === 'object' && key in hashStore) return hashStore[key];
+    return null;
+  }
+  function storeSet(key, val){
+    memStore[key] = val;
+    try{ localStorage.setItem(key, val); }catch(e){}
+    if(hashStore === null || hashStore === false){
+      try{
+        var h = location.hash || '';
+        hashStore = (h.indexOf('save=') >= 0) ? JSON.parse(decodeURIComponent(h.slice(h.indexOf('save=') + 5))) : {};
+      }catch(e){ hashStore = {}; }
+    }
+    if(hashStore && typeof hashStore === 'object'){
+      hashStore[key] = val;
+      try{
+        var enc = encodeURIComponent(JSON.stringify(hashStore));
+        history.replaceState(null, '', location.pathname + location.search + '#save=' + enc);
+      }catch(e){}
+      try{ window.name = 'MMSAVE:' + JSON.stringify(hashStore); }catch(e){}
+    }
+  }
+
   var unlocked = {};
   try {
-    var saved = JSON.parse(localStorage.getItem('mianduoli_dex_v1') || '{}');
+    var saved = JSON.parse(storeGet('miemie_dex_v2') || '{}');
     if(saved && typeof saved === 'object') unlocked = saved;
   } catch (err) { unlocked = {}; }
 
@@ -4726,7 +4775,7 @@ three/build/three.module.js:
   }
 
   function saveDex(){
-    try { localStorage.setItem('mianduoli_dex_v1', JSON.stringify(unlocked)); } catch (err) { /* 忽略 */ }
+    try { storeSet('miemie_dex_v2', JSON.stringify(unlocked)); } catch (err) { /* 忽略 */ }
   }
 
   function refreshDexBadges(){
@@ -4873,7 +4922,11 @@ three/build/three.module.js:
       {id:'night', n:'星夜蓝调', p:220, c:0x8a94b8, c2:0x6a7498, s:0xeef0fa, hat:'crown', skirt:'skirt', sk:0xa8b0d0},
       {id:'snow', n:'初雪白', p:200, c:0xf0f0f0, c2:0xd8d8e0, s:0xffffff, hat:'santa', skirt:'skirt', sk:0xc0c0cc},
       {id:'rose', n:'玫瑰庄园', p:240, c:0xe8607a, c2:0xc04060, s:0xffe8ee, hat:'flower', skirt:'skirt', sk:0xffb8c8},
-      {id:'rich', n:'富二代金装', p:9999, c:0xffd24a, c2:0xf0b830, s:0xffffff, hat:'crown', skirt:'skirt', sk:0xffe066}
+      {id:'rich', n:'富二代金装', p:9999, c:0xffd24a, c2:0xf0b830, s:0xffffff, hat:'crown', skirt:'skirt', sk:0xffe066},
+      {id:'moonfairy', n:'月光精灵', p:-1, c:0xeaf6ff, c2:0xcfe8ff, s:0xcfe8ff, hat:'moon', hatC:0xbfe4ff, skirt:'shorts', sk:0xd8ecff, cape:0xbfe4ff, shoes:0xcfe8ff},
+      {id:'starcape', n:'星月斗篷', p:-1, c:0xf4f6ff, c2:0xe4e8ff, s:0x5a6fc8, hat:'moon', hatC:0x4a5fb8, skirt:'shorts', sk:0x9fb4f0, cape:0x6a7fd8},
+      {id:'rocker', n:'摇滚乐手', p:-1, c:0xf4f4f4, c2:0x2a2a2e, s:0xd83a3a, hat:'cap', hatC:0x222226, skirt:'shorts', sk:0x2a2a2e, tie:0xd83a3a, bag:true},
+      {id:'starmage', n:'星空女巫', p:-1, c:0xa8c8f8, c2:0x8fb4f0, s:0x2a3a8a, hat:'stars', hatC:0x4a6fd8, skirt:'skirt', sk:0x2a3a8a, cape:0x2a3a8a, shoes:0x8fb4f0}
     ];
     var names = ['草莓奶昔','薄荷气泡','蜜桃乌龙','葡萄汽水','柠檬布丁','海盐苏打','蓝莓奶盖','焦糖玛奇朵','香芋波波','青提冰沙','玫瑰荔枝','橙花蜜','抹茶千层','椰子水','樱桃可乐','杨梅冰','芒果班戟','柚子茶','桂花酿','紫薯芋圆','黑糖珍珠','白桃奶冻','西瓜啵啵','菠萝椰奶','桂花乌龙','可可慕斯','开心果','蓝柑气泡','覆盆子','杏子果酱','榛果拿铁','蜂蜜柚子','冬瓜茶','山楂雪梨','火龙果','百香果','金桔柠檬','乌梅汤','板栗可可','芝士莓莓','青柠薄荷','黄桃罐头','椰香紫米','红豆双皮奶','绿豆糕','琥珀桃仁','糖炒栗子','雪梨炖冰糖','姜撞奶','酒酿圆子'];
     var pal = [
@@ -4892,8 +4945,8 @@ three/build/three.module.js:
     return list;
   })();
   var outfitState = { owned: {}, wear: '' };
-  function loadOutfits(){ try{ var d = JSON.parse(localStorage.getItem('miemie_outfits_v1') || 'null'); if(d && d.owned){ outfitState = d; } }catch(e){} }
-  function saveOutfits(){ try{ localStorage.setItem('miemie_outfits_v1', JSON.stringify(outfitState)); }catch(e){} }
+  function loadOutfits(){ try{ var d = JSON.parse(storeGet('miemie_outfits_v1') || 'null'); if(d && d.owned){ outfitState = d; } }catch(e){} }
+  function saveOutfits(){ try{ storeSet('miemie_outfits_v1', JSON.stringify(outfitState)); }catch(e){} }
   function findOutfit(id){ for(var i = 0; i < OUTFITS.length; i++){ if(OUTFITS[i].id === id) return OUTFITS[i]; } return null; }
   function hexC(c){ return '#' + ('000000' + c.toString(16)).slice(-6); }
   function applyOutfit(id){
@@ -4929,6 +4982,34 @@ three/build/three.module.js:
           var pt = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.16, 6), new THREE.MeshStandardMaterial({ color: 0xffe066, roughness: 0.3, metalness: 0.5 }));
           pt.position.set(Math.cos(a2) * 0.34, 0.2, Math.sin(a2) * 0.34); hatGroup.add(pt);
         }
+      } else if(o.hat === 'moon'){
+        var mc = o.hatC || 0xbfe4ff;
+        var moon = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.085, 8, 18, Math.PI * 1.35), new THREE.MeshStandardMaterial({ color: mc, roughness: 0.35, metalness: 0.2, emissive: 0x223355 }));
+        moon.rotation.z = 2.35;
+        moon.position.set(-0.05, 0.3, 0.05);
+        hatGroup.add(moon);
+        var glow = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        glow.position.set(0.14, 0.42, 0.12); glow.scale.set(1, 1, 0.4); hatGroup.add(glow);
+      } else if(o.hat === 'cap'){
+        var cc = o.hatC || 0x222226;
+        var capM = new THREE.MeshStandardMaterial({ color: cc, roughness: 0.7 });
+        var crown = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), capM);
+        crown.position.y = 0.02; crown.scale.set(1, 0.8, 1); hatGroup.add(crown);
+        var brim = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.06, 0.34), capM);
+        brim.position.set(0, 0.04, 0.42); hatGroup.add(brim);
+        [-1, 1].forEach(function(sd){
+          var hp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), capM);
+          hp.position.set(sd * 0.44, 0.08, 0); hatGroup.add(hp);
+        });
+      } else if(o.hat === 'stars'){
+        var sc = o.hatC || 0x4a6fd8;
+        for(var sk2 = 0; sk2 < 5; sk2++){
+          var sa = (sk2 - 2) * 0.5;
+          var star = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.17, 4), new THREE.MeshStandardMaterial({ color: sc, roughness: 0.4, emissive: 0x1a2a66 }));
+          star.position.set(Math.sin(sa) * 0.44, 0.34 + Math.cos(sa) * 0.12, 0.06);
+          star.rotation.y = Math.PI / 4;
+          hatGroup.add(star);
+        }
       } else if(o.hat === 'bow'){
         var bm = new THREE.MeshStandardMaterial({ color: 0xff8fb8, roughness: 0.7 });
         [-1, 1].forEach(function(sd){
@@ -4947,6 +5028,35 @@ three/build/three.module.js:
       } else {
         var sh = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.34, 14), skm);
         sh.position.y = 0.76; skirtGroup.add(sh);
+      }
+    }
+    if(o && skirtGroup){
+      if(o.cape != null){
+        var cape = new THREE.Mesh(new THREE.ConeGeometry(0.56, 0.98, 16, 1, true), new THREE.MeshStandardMaterial({ color: o.cape, roughness: 0.8, side: THREE.DoubleSide, transparent: true, opacity: 0.92 }));
+        cape.position.set(0, 1.56, -0.04);
+        skirtGroup.add(cape);
+        var clasp = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, emissive: 0x333333 }));
+        clasp.position.set(0, 1.66, 0.44); skirtGroup.add(clasp);
+      }
+      if(o.tie != null){
+        var tieM = new THREE.MeshStandardMaterial({ color: o.tie, roughness: 0.6 });
+        var tie = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.34, 0.05), tieM);
+        tie.position.set(0, 1.3, 0.46); skirtGroup.add(tie);
+        var tieK = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.09, 0.06), tieM);
+        tieK.position.set(0, 1.5, 0.46); skirtGroup.add(tieK);
+      }
+      if(o.bag){
+        var bagM = new THREE.MeshStandardMaterial({ color: 0x222226, roughness: 0.6 });
+        var bag = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.24, 0.12), bagM);
+        bag.position.set(0.46, 0.98, 0.22); skirtGroup.add(bag);
+        var strap = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.8, 0.04), bagM);
+        strap.position.set(0.3, 1.35, 0.34); strap.rotation.z = 0.5; skirtGroup.add(strap);
+      }
+      if(o.shoes != null){
+        [-1, 1].forEach(function(sd){
+          var shoe = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshStandardMaterial({ color: o.shoes, roughness: 0.6 }));
+          shoe.position.set(sd * 0.24, 0.13, 0.08); shoe.scale.set(1, 0.7, 1.3); skirtGroup.add(shoe);
+        });
       }
     }
     outfitState.wear = (o ? o.id : '');
@@ -4968,10 +5078,12 @@ three/build/three.module.js:
       var wearing = outfitState.wear === o.id;
       var d = document.createElement('div');
       d.className = 'outfit-card' + (wearing ? ' on' : '');
-      d.innerHTML = '<div class="of-prev" style="background:linear-gradient(165deg,#fff 0 38%,' + hexC(o.c) + ' 38% 100%)"><span class="of-hat">' + (hatsE[o.hat] || '') + '</span><span class="of-sc" style="background:' + hexC(o.s) + '"></span></div><div class="of-nm">' + o.n + '</div><div class="of-pr">' + (owned ? (wearing ? '穿着中' : '已拥有') : '💰 ' + o.p) + '</div>';
+      d.innerHTML = '<div class="of-prev" style="background:linear-gradient(165deg,#fff 0 38%,' + hexC(o.c) + ' 38% 100%)"><span class="of-hat">' + (hatsE[o.hat] || '') + '</span><span class="of-sc" style="background:' + hexC(o.s) + '"></span></div><div class="of-nm">' + o.n + '</div><div class="of-pr">' + (owned ? (wearing ? '穿着中' : '已拥有') : (o.p < 0 ? '无价' : '💰 ' + o.p)) + '</div>';
       d.addEventListener('click', function(){
         if(outfitState.owned[o.id]){
           applyOutfit(o.id); renderOutfitGrid(); setHint('已穿上「' + o.n + '」');
+        } else if(o.p < 0){
+          setHint('「' + o.n + '」是无价之宝，开启富二代生活后自动获得'); if(sfx && sfx.miss) sfx.miss();
         } else if(gold >= o.p){
           gold -= o.p; outfitState.owned[o.id] = 1; applyOutfit(o.id); updateGoldHud(); saveRods(); saveOutfits();
           if(sfx && sfx.newDex) sfx.newDex();
@@ -4985,6 +5097,105 @@ three/build/three.module.js:
       g.appendChild(d);
     });
   }
+  /* ================= 果树 · 果子 · 饥饿值 ================= */
+  function loadHunger(){ try{ var d = JSON.parse(storeGet('miemie_hunger_v1') || 'null'); if(d){ hunger = (typeof d.h === 'number') ? d.h : 100; fruitBag = d.f || 0; } }catch(e){} }
+  function saveHunger(){ try{ storeSet('miemie_hunger_v1', JSON.stringify({ h: Math.round(hunger), f: fruitBag })); }catch(e){} }
+  function updateHungerHud(){
+    var el = document.getElementById('hungerBadge');
+    if(el) el.textContent = (hunger < 20 ? '😫 饿 ' : '🍎 ') + Math.round(hunger) + '% · 果子 ' + fruitBag;
+  }
+  function nearTree(){
+    if(!fruitTrees) return null;
+    for(var i = 0; i < fruitTrees.length; i++){
+      var tr = fruitTrees[i];
+      if(Math.sqrt((player.x - tr.x) * (player.x - tr.x) + (player.z - tr.z) * (player.z - tr.z)) < 13) return tr;
+    }
+    return null;
+  }
+  function shakeTree(){
+    var tr = nearTree();
+    if(!tr) return;
+    if(tr.cd > 0){ setHint('这棵树的果子还没长出来，再等等吧'); if(sfx && sfx.miss) sfx.miss(); return; }
+    if(tr.shakeT > 0) return;
+    tr.shakeT = 1.1;
+    var n = 0;
+    for(var i = 0; i < tr.apples.length; i++){
+      var a = tr.apples[i];
+      if(a.state === 0 && n < 5){
+        a.state = 1; a.vy = 0; n++;
+        a.tx = rand(-2.5, 2.5); a.tz = rand(-2.5, 2.5);
+      }
+    }
+    setHint('摇了摇果树，果子掉下来了！走过去就能捡');
+    if(sfx && sfx.click) sfx.click();
+  }
+  function eatFruit(){
+    if(fruitBag <= 0){ setHint('没有果子了，去摇果树吧'); if(sfx && sfx.miss) sfx.miss(); return; }
+    fruitBag--; hunger = Math.min(100, hunger + 35);
+    saveHunger(); updateHungerHud();
+    setHint('吃了一个果子，饥饿值 +35%');
+    if(sfx && sfx.newDex) sfx.newDex();
+  }
+  function nearResident(){
+    if(!residents) return null;
+    for(var i = 0; i < residents.length; i++){ var r = residents[i]; if(Math.sqrt((player.x - r.cfg.x) * (player.x - r.cfg.x) + (player.z - r.cfg.z) * (player.z - r.cfg.z)) < 11) return r; }
+    return null;
+  }
+  function nearFire(){
+    return Math.sqrt((player.x - 0.2) * (player.x - 0.2) + (player.z - 169.5) * (player.z - 169.5)) < 14;
+  }
+  function toggleFire(){
+    fireOn = !fireOn;
+    if(caveFire) caveFire.visible = fireOn;
+    if(caveFireLight) caveFireLight.visible = fireOn;
+    setHint(fireOn ? '篝火点燃了，洞里的暖意回来了' : '篝火熄灭了');
+    if(sfx && sfx.click) sfx.click();
+  }
+  function updateFruits(dt, t){
+    if(residents) for(var ri = 0; ri < residents.length; ri++){ residents[ri].g.position.y = residents[ri].baseY + Math.sin(t * 2 + ri * 1.7) * 0.06; }
+    if(fireOn && caveFlames){ for(var fi = 0; fi < caveFlames.length; fi++){ caveFlames[fi].scale.y = 1 + Math.sin(t * 9 + fi * 2) * 0.22; } }
+    if(!fruitTrees) return;
+    hunger = Math.max(0, hunger - dt * 0.55);
+    hudT -= dt;
+    if(hudT <= 0){ hudT = 0.5; updateHungerHud(); }
+    for(var i = 0; i < fruitTrees.length; i++){
+      var tr = fruitTrees[i];
+      if(tr.shakeT > 0){
+        tr.shakeT -= dt;
+        tr.g.rotation.z = Math.sin(t * 26) * 0.07 * Math.max(0, tr.shakeT);
+        if(tr.shakeT <= 0) tr.g.rotation.z = 0;
+      }
+      if(tr.cd > 0){
+        tr.cd -= dt;
+        if(tr.cd <= 0){
+          for(var k = 0; k < tr.apples.length; k++){ tr.apples[k].state = 0; tr.apples[k].mesh.position.copy(tr.apples[k].home); tr.apples[k].mesh.visible = true; }
+        }
+      }
+      for(var j = 0; j < tr.apples.length; j++){
+        var a = tr.apples[j];
+        if(a.state === 1){
+          a.vy -= 22 * dt;
+          a.mesh.position.y += a.vy * dt;
+          a.mesh.position.x += (a.tx || 0) * dt * 2.2;
+          a.mesh.position.z += (a.tz || 0) * dt * 2.2;
+          if(a.mesh.position.y <= 0.42){ a.mesh.position.y = 0.42; a.state = 2; }
+        } else if(a.state === 2){
+          var wx = tr.g.position.x + a.mesh.position.x, wz = tr.g.position.z + a.mesh.position.z;
+          var dd = Math.sqrt((player.x - wx) * (player.x - wx) + (player.z - wz) * (player.z - wz));
+          if(dd < 3.8){
+            a.state = 3; a.mesh.visible = false;
+            fruitBag++; saveHunger(); updateHungerHud();
+            setHint('捡到一个果子（果子 ' + fruitBag + ' 个，按 B 或点「吃果子」充饥）');
+            if(sfx && sfx.splash) sfx.splash();
+            var left = false;
+            for(var m = 0; m < tr.apples.length; m++){ if(tr.apples[m].state < 3){ left = true; break; } }
+            if(!left) tr.cd = 14;
+          }
+        }
+      }
+    }
+  }
+
   /* ================= 骨骼动画 & 炫耀鱼 ================= */
   function buildHeldFish(sp){
     var g = new THREE.Group();
@@ -5055,10 +5266,10 @@ three/build/three.module.js:
   }
 
   /* ================= 港口 · 渔船 · 员工 ================= */
-  var portPos = { x: -170, z: 70 };
+  var portPos = { x: 0, z: 336 };
   var portState = { boat: false, staff: false, timer: 0 };
-  function loadPort(){ try{ var d = JSON.parse(localStorage.getItem('miemie_port_v1') || 'null'); if(d){ portState.boat = !!d.boat; portState.staff = !!d.staff; } }catch(e){} if(portState.boat) portState.timer = portCycle(); }
-  function savePort(){ try{ localStorage.setItem('miemie_port_v1', JSON.stringify({ boat: portState.boat, staff: portState.staff })); }catch(e){} }
+  function loadPort(){ try{ var d = JSON.parse(storeGet('miemie_port_v1') || 'null'); if(d){ portState.boat = !!d.boat; portState.staff = !!d.staff; } }catch(e){} if(portState.boat) portState.timer = portCycle(); }
+  function savePort(){ try{ storeSet('miemie_port_v1', JSON.stringify({ boat: portState.boat, staff: portState.staff })); }catch(e){} }
   function nearPort(){ return Math.sqrt((player.x - portPos.x) * (player.x - portPos.x) + (player.z - portPos.z) * (player.z - portPos.z)) < 14; }
   function portCycle(){ return portState.staff ? 15 : 30; }
   function openPort(){ if(uiLock) return; uiLock = true; ensureAudio(); if(sfx && sfx.click) sfx.click(); renderPort(); $('portPanel').classList.remove('hidden'); }
@@ -5088,12 +5299,12 @@ three/build/three.module.js:
   }
   function updatePort(dt, t){
     if(!portBoat) return;
-    var tx = -170, tz = 104;
+    var tx = 0, tz = 420;
     if(portState.boat){
       portState.timer -= dt;
       var close = portState.timer < 3.2;
-      tx = -170 + Math.sin(t * 0.5) * 22 * (close ? 0.1 : 1);
-      tz = close ? 97 : 108 + Math.sin(t * 0.35) * 6;
+      tx = Math.sin(t * 0.5) * 22 * (close ? 0.1 : 1);
+      tz = close ? 402 : 420 + Math.sin(t * 0.35) * 6;
       if(portState.timer <= 0){ portBringBack(); portState.timer = portCycle(); }
     }
     portBoat.position.x += (tx - portBoat.position.x) * Math.min(1, dt * 1.5);
@@ -5118,8 +5329,8 @@ three/build/three.module.js:
   /* ================= 房贷剧情与富二代 ================= */
   var LOAN_TOTAL = 5000;
   var loanPaid = 0, isRich = false;
-  function loadLoan(){ try{ var d = JSON.parse(localStorage.getItem('miemie_loan_v1') || 'null'); if(d){ loanPaid = d.paid || 0; isRich = !!d.rich; } }catch(e){} }
-  function saveLoan(){ try{ localStorage.setItem('miemie_loan_v1', JSON.stringify({ paid: loanPaid, rich: isRich })); }catch(e){} }
+  function loadLoan(){ try{ var d = JSON.parse(storeGet('miemie_loan_v1') || 'null'); if(d){ loanPaid = d.paid || 0; isRich = !!d.rich; } }catch(e){} }
+  function saveLoan(){ try{ storeSet('miemie_loan_v1', JSON.stringify({ paid: loanPaid, rich: isRich })); }catch(e){} }
   function updateLoanHud(){
     var el = document.getElementById('loanBadge');
     if(!el) return;
@@ -5133,7 +5344,7 @@ three/build/three.module.js:
     updateLoanHud();
     if(loanPaid >= LOAN_TOTAL) setTimeout(becomeRich, 700);
   }
-  function drawMiniSheep(g, x, y, s){
+  function drawMiniSheep(g, x, y, s, cloth, flower){
     g.fillStyle = '#ffffff';
     [[-22,-6,16],[0,-14,18],[22,-6,16],[-10,-18,14],[10,-18,14]].forEach(function(p){
       g.beginPath(); g.arc(x + p[0]*s, y + p[1]*s, p[2]*s, 0, 6.29); g.fill();
@@ -5143,49 +5354,64 @@ three/build/three.module.js:
     g.fillStyle = '#fff1e2'; g.beginPath(); g.arc(x, y + 4*s, 23*s, 0, 6.29); g.fill();
     g.fillStyle = '#3a221a'; g.beginPath(); g.arc(x - 8*s, y + 2*s, 3.5*s, 0, 6.29); g.fill(); g.beginPath(); g.arc(x + 8*s, y + 2*s, 3.5*s, 0, 6.29); g.fill();
     g.fillStyle = '#ff9e9e'; g.beginPath(); g.ellipse(x, y + 10*s, 3*s, 2.2*s, 0, 0, 6.29); g.fill();
-    g.fillStyle = '#a9cfe8'; rr(g, x - 16*s, y + 24*s, 32*s, 26*s, 8*s); g.fill();
+    g.fillStyle = cloth || '#a9cfe8'; rr(g, x - 16*s, y + 24*s, 32*s, 26*s, 8*s); g.fill();
+    if(flower){ var fc = ['#ffb0d0', '#ffffff', '#ffe27a']; for(var fk = 0; fk < 5; fk++){ g.fillStyle = fc[fk % 3]; g.beginPath(); g.arc(x - 20*s + fk * 10*s, y - 18*s - Math.sin(fk / 4 * Math.PI) * 5*s, 4*s, 0, 6.29); g.fill(); } }
     g.fillStyle = '#fffaf2'; rr(g, x - 11*s, y + 48*s, 8*s, 14*s, 4*s); g.fill(); rr(g, x + 3*s, y + 48*s, 8*s, 14*s, 4*s); g.fill();
   }
   var STORY_PAGES = [
-    { t: '第一章 · 交不起房贷的小羊', x: '咩咩住在云朵镇的小屋里，每个月房贷 5000 元，压得它的小蹄子都抬不起来。\n这个月，它实在交不起了……' },
-    { t: '第二章 · 被赶到渔场', x: '银行的人把咩咩连羊带竿赶到了雾湖渔场：\n「钓到的鱼卖掉，把 5000 元房贷一分不少还清！」' },
-    { t: '第三章 · 还清就变富二代', x: '咩咩抱着鱼竿站在湖边：每卖一条鱼都能还一部分房贷。\n听说房贷一还清，它就会继承一笔神秘遗产，立马变成富二代！' }
+    { t: '第一章 · 交不起房租的小羊', x: '咩咩住在繁华的云朵城，这个月的房租又交不起了……\n房东小羊气冲冲地敲开了它的门。' },
+    { t: '第二章 · 被赶去渔场', x: '另一只小羊房东叉着腰：「交不起房租，就搬去小岛渔场！\n钓到鱼卖掉，把 5000 元房租一分不少还清！」' },
+    { t: '第三章 · 还清就变富二代', x: '咩咩抱着鱼竿站在小岛沙滩上：每卖一条鱼都能抵一部分房租。\n听说房租一还清，它就会继承一笔神秘遗产，立马变成富二代！' }
   ];
   var storyIdx = 0;
   function drawStory(cv, idx){
     var g = cv.getContext('2d'), W = 360, H = 220;
     var sky = g.createLinearGradient(0, 0, 0, H);
-    if(idx === 2){ sky.addColorStop(0, '#ffe9a8'); sky.addColorStop(1, '#ffd0e8'); }
-    else if(idx === 1){ sky.addColorStop(0, '#bfe4ff'); sky.addColorStop(1, '#7fd0e8'); }
-    else { sky.addColorStop(0, '#d8d0ff'); sky.addColorStop(1, '#f0e0ff'); }
+    if(idx === 2){ sky.addColorStop(0, '#bfe8ff'); sky.addColorStop(1, '#ffe9c0'); }
+    else if(idx === 1){ sky.addColorStop(0, '#c8d8ff'); sky.addColorStop(1, '#ffe0e8'); }
+    else { sky.addColorStop(0, '#d8d0ff'); sky.addColorStop(1, '#ffd8e8'); }
     g.fillStyle = sky; g.fillRect(0, 0, W, H);
     if(idx === 0){
-      g.fillStyle = '#b8907a'; g.fillRect(40, 80, 120, 100);
-      g.fillStyle = '#7a4e34'; g.beginPath(); g.moveTo(30, 84); g.lineTo(100, 30); g.lineTo(170, 84); g.closePath(); g.fill();
-      g.fillStyle = '#6a4a2a'; g.fillRect(85, 120, 30, 60);
-      g.fillStyle = '#fff'; g.fillRect(210, 60, 110, 110); g.strokeStyle = '#c04060'; g.lineWidth = 3; g.strokeRect(210, 60, 110, 110);
-      g.fillStyle = '#c04060'; g.font = '900 30px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('5000', 265, 110);
-      g.font = '700 16px system-ui, sans-serif'; g.fillText('房贷催缴单', 265, 145);
-      drawMiniSheep(g, 170, 130, 1.1);
-      g.fillStyle = '#5a3a8a'; g.font = '700 15px system-ui, sans-serif'; g.fillText('唉……这个月又交不起了', 180, 210);
+      var bs = [[10, 70, 60, 150, '#9a9ae0'], [78, 40, 70, 180, '#8a8ae8'], [156, 60, 60, 160, '#a8a8f0'], [224, 30, 70, 190, '#9090e0'], [300, 66, 56, 154, '#a0a0ea']];
+      bs.forEach(function(b){
+        g.fillStyle = b[4]; g.fillRect(b[0], b[1], b[2], b[3]);
+        g.fillStyle = 'rgba(255,246,200,.8)';
+        for(var wy = b[1] + 12; wy < H - 14; wy += 22){
+          for(var wx = b[0] + 8; wx < b[0] + b[2] - 8; wx += 18){ g.fillRect(wx, wy, 9, 12); }
+        }
+      });
+      g.fillStyle = '#fff'; g.fillRect(126, 118, 108, 66); g.strokeStyle = '#c04060'; g.lineWidth = 3; g.strokeRect(126, 118, 108, 66);
+      g.fillStyle = '#c04060'; g.font = '900 26px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('房租 5000', 180, 150);
+      g.font = '700 14px system-ui, sans-serif'; g.fillText('催缴通知', 180, 172);
+      drawMiniSheep(g, 70, 150, 0.95);
+      g.fillStyle = '#5a3a8a'; g.font = '700 15px system-ui, sans-serif'; g.fillText('唉……这个月房租又交不起了', 180, 210);
     } else if(idx === 1){
-      g.fillStyle = '#3aa8d8'; g.fillRect(0, 140, W, 80);
-      g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 3;
-      for(var k = 0; k < 4; k++){ g.beginPath(); g.moveTo(10 + k * 90, 160 + (k % 2) * 20); g.quadraticCurveTo(40 + k * 90, 148 + (k % 2) * 20, 70 + k * 90, 160 + (k % 2) * 20); g.stroke(); }
-      g.fillStyle = '#8a6a4a'; g.fillRect(30, 120, 8, 50); g.fillRect(200, 120, 8, 50);
-      g.fillStyle = '#fff'; rr(g, 14, 96, 80, 30, 8); g.fill(); g.fillStyle = '#3a2a6a'; g.font = '700 16px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('雾湖渔场', 54, 116);
-      drawMiniSheep(g, 150, 115, 1.1);
-      g.strokeStyle = '#8a5a3a'; g.lineWidth = 4; g.beginPath(); g.moveTo(205, 130); g.lineTo(290, 80); g.stroke();
-      g.fillStyle = '#5a3a8a'; g.font = '700 15px system-ui, sans-serif'; g.fillText('「钓不到鱼，就别想回家！」', 180, 208);
+      drawMiniSheep(g, 265, 108, 1.15, '#ffb4da', true);
+      g.fillStyle = '#ff8fb8';
+      g.beginPath(); g.ellipse(240, 74, 15, 9, -0.4, 0, 6.29); g.fill();
+      g.beginPath(); g.ellipse(290, 74, 15, 9, 0.4, 0, 6.29); g.fill();
+      drawMiniSheep(g, 96, 122, 1.05);
+      g.fillStyle = '#c04060'; g.font = '800 16px system-ui, sans-serif'; g.textAlign = 'center';
+      g.fillText('「交不起房租就搬去渔场！」', 180, 196);
+      g.fillStyle = '#5a3a8a'; g.font = '700 14px system-ui, sans-serif';
+      g.fillText('另一只小羊房东把咩咩赶出了家门', 180, 214);
+      g.strokeStyle = '#5a3a8a'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(215, 108); g.lineTo(160, 128); g.stroke();
+      g.beginPath(); g.moveTo(160, 128); g.lineTo(174, 120); g.moveTo(160, 128); g.lineTo(174, 136); g.stroke();
     } else {
-      g.fillStyle = '#ffd24a';
-      for(var c = 0; c < 12; c++){ g.beginPath(); g.arc(20 + (c * 53) % 340, 20 + (c * 37) % 60, 7, 0, 6.29); g.fill(); }
-      drawMiniSheep(g, 120, 110, 1.15);
-      g.fillStyle = '#ffd24a'; g.beginPath(); g.moveTo(95, 80); g.lineTo(103, 58); g.lineTo(115, 72); g.lineTo(126, 52); g.lineTo(137, 72); g.lineTo(149, 58); g.lineTo(157, 80); g.closePath(); g.fill();
-      g.fillStyle = 'rgba(46,32,80,.85)'; rr(g, 200, 90, 140, 60, 12); g.fill();
-      g.fillStyle = '#ffe066'; g.font = '800 16px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('房贷还清', 270, 116);
-      g.fillStyle = '#fff'; g.font = '700 13px system-ui, sans-serif'; g.fillText('→ 继承遗产 → 富二代', 270, 138);
-      g.fillStyle = '#5a3a8a'; g.font = '700 15px system-ui, sans-serif'; g.fillText('每卖一条鱼，房贷就少一点！', 180, 208);
+      g.fillStyle = '#3aa8d8'; g.fillRect(0, 150, W, 70);
+      g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 3;
+      for(var k = 0; k < 4; k++){ g.beginPath(); g.moveTo(10 + k * 90, 176 + (k % 2) * 16); g.quadraticCurveTo(40 + k * 90, 164 + (k % 2) * 16, 70 + k * 90, 176 + (k % 2) * 16); g.stroke(); }
+      g.fillStyle = '#f7e2bf'; g.beginPath(); g.ellipse(180, 158, 150, 22, 0, 0, 6.29); g.fill();
+      g.fillStyle = '#5fc088'; g.beginPath(); g.moveTo(60, 150); g.lineTo(180, 44); g.lineTo(300, 150); g.closePath(); g.fill();
+      g.fillStyle = '#f0f4ff'; g.beginPath(); g.moveTo(160, 66); g.lineTo(180, 44); g.lineTo(200, 66); g.closePath(); g.fill();
+      g.fillStyle = '#ffa8d4';
+      [[110, 128], [150, 104], [215, 110], [255, 130], [180, 92]].forEach(function(p){ g.beginPath(); g.arc(p[0], p[1], 9, 0, 6.29); g.fill(); });
+      g.fillStyle = '#8a5a3a'; g.fillRect(108, 130, 4, 12); g.fillRect(213, 112, 4, 12);
+      drawMiniSheep(g, 180, 140, 0.95);
+      g.strokeStyle = '#8a5a3a'; g.lineWidth = 3; g.beginPath(); g.moveTo(212, 152); g.lineTo(258, 110); g.stroke();
+      g.fillStyle = '#5a3a8a'; g.font = '700 15px system-ui, sans-serif'; g.textAlign = 'center';
+      g.fillText('每卖一条鱼，房租就少一点！', 180, 210);
     }
   }
   function renderStory(){
@@ -5414,15 +5640,47 @@ three/build/three.module.js:
   var splashRings = [];
   var splashDrops = [];
   var outfitMats = null, hatGroup = null, skirtGroup = null;
-  var portBoat = null;
+  var portBoat = null, gullRing = null, residents = null, caveFlames = null, caveFire = null, caveFireLight = null, fireOn = true, fruitTrees = null, hunger = 100, fruitBag = 0, hudT = 0;
   var sheepRig = null, showOffT = 0, showOffFish = null;
   var exclaimSprite;
   var SHADOW_Y = 0.06;
-  var LAKE = { x0: -490, x1: 490, z0: -262, z1: -52 };
-  var SEA = { x0: -490, x1: 490, z0: 92, z1: 262 };
-  var WALK = { x0: -480, x1: 480, z0: -36, z1: 74 };
+  var LAKE = { x0: -700, x1: 700, z0: -700, z1: 700 };
+  var SEA = { x0: -700, x1: 700, z0: -700, z1: 700 };
+  var WALK = { x0: -600, x1: 600, z0: -600, z1: 600 };
   var NORTH_SHORE_Z = -18;
   var SOUTH_SHORE_Z = 56;
+  /* —— 小岛地形 —— */
+  var ISL = { hillR: 250, grassR: 300, sandR: 360, hillH: 46, walkR: 342 };
+  var CAVE_FLOOR_Y = 0.9 + ISL.hillH * (1 - 168 / ISL.hillR);
+  function groundY(x, z){
+    if(Math.abs(x) < 8.5 && z > 156 && z < 188) return CAVE_FLOOR_Y;
+    var r = Math.sqrt(x * x + z * z);
+    if(r < ISL.hillR) return 0.9 + ISL.hillH * (1 - r / ISL.hillR);
+    if(r < ISL.grassR) return 0.9;
+    if(r < ISL.sandR) return 0.35;
+    return 0.1;
+  }
+  var RIVER = { dx: -0.55, dz: 0.835, r0: 70, r1: 372, half: 11 };
+  function riverPoint(t){
+    var r = RIVER.r0 + (RIVER.r1 - RIVER.r0) * t;
+    return { x: RIVER.dx * r, z: RIVER.dz * r, r: r };
+  }
+  function distToRiver(x, z){
+    var r = Math.sqrt(x * x + z * z);
+    var t = clamp((r - RIVER.r0) / (RIVER.r1 - RIVER.r0), 0, 1);
+    var pt = riverPoint(t);
+    return { d: Math.sqrt((x - pt.x) * (x - pt.x) + (z - pt.z) * (z - pt.z)), t: t, px: pt.x, pz: pt.z };
+  }
+  function riverRandPoint(t0, t1){
+    var t = t0 + Math.random() * (t1 - t0);
+    var pt = riverPoint(t);
+    var a = Math.random() * Math.PI * 2, off = Math.random() * 3.2;
+    return { x: pt.x + Math.cos(a) * off, z: pt.z + Math.sin(a) * off };
+  }
+  function ringPoint(r0, r1){
+    var a = Math.random() * Math.PI * 2, rad = r0 + Math.random() * (r1 - r0);
+    return { x: Math.cos(a) * rad, z: Math.sin(a) * rad };
+  }
   var RIVER_COUNT = 30, SEA_COUNT = 30;
 
   var POOLS = { river: [], sea: [] };
@@ -5497,12 +5755,20 @@ three/build/three.module.js:
       scene.add(m);
       return m;
     }
-    box(1000, 0.3, 65, 0x7fd6a0, 0, -0.15, -12.5);
-    box(1000, 0.3, 60, 0xf7e2bf, 0, -0.15, 50);
-    box(1000, 0.06, 6, 0xdcc398, 0, 0.02, 79);
-    box(1000, 0.2, 225, 0x1f7f96, 0, -0.62, -157.5);
-    box(1000, 0.2, 190, 0x2260a8, 0, -0.62, 175);
-    box(1002, 1.4, 542, 0x3a2a72, 0, -1.3, 0, 0.9);
+    // 大海海床
+    var seaFloor = new THREE.Mesh(new THREE.CircleGeometry(1100, 48), new THREE.MeshStandardMaterial({ color: 0x2260a8, roughness: 1 }));
+    seaFloor.rotation.x = -Math.PI / 2; seaFloor.position.y = -0.8; scene.add(seaFloor);
+    // 沙滩圆盘
+    var sand = new THREE.Mesh(new THREE.CylinderGeometry(ISL.sandR, ISL.sandR + 16, 1.2, 56), new THREE.MeshStandardMaterial({ color: 0xf7e2bf, roughness: 0.95 }));
+    sand.position.y = -0.25; sand.receiveShadow = true; scene.add(sand);
+    // 草地圆盘
+    var grass = new THREE.Mesh(new THREE.CylinderGeometry(ISL.grassR, ISL.grassR + 10, 1.4, 56), new THREE.MeshStandardMaterial({ color: 0x7fd6a0, roughness: 0.95 }));
+    grass.position.y = 0.2; grass.receiveShadow = true; scene.add(grass);
+    // 高山
+    var hill = new THREE.Mesh(new THREE.ConeGeometry(ISL.hillR, ISL.hillH, 48), new THREE.MeshStandardMaterial({ color: 0x5fc088, roughness: 0.95 }));
+    hill.position.y = 0.9 + ISL.hillH / 2; hill.receiveShadow = true; scene.add(hill);
+    var peak = new THREE.Mesh(new THREE.ConeGeometry(46, 14, 24), new THREE.MeshStandardMaterial({ color: 0xf0f4ff, roughness: 0.8 }));
+    peak.position.y = 0.9 + ISL.hillH - 1; scene.add(peak);
 
     /* —— 水面 —— */
     function makeWater(w, d, x, z, color, opacity){
@@ -5515,21 +5781,24 @@ three/build/three.module.js:
       scene.add(mesh);
       return mesh;
     }
-    waterRiver = makeWater(1000, 225, 0, -157.5, 0x2fc4d8, 0.6);
-    waterSea = makeWater(1000, 190, 0, 175, 0x3a92e6, 0.58);
+    waterRiver = null;
+    waterSea = makeWater(2200, 2200, 0, 0, 0x3a92e6, 0.58);
 
     /* —— 岸边草丘 / 石头 / 花 / 芦苇 —— */
     var hillMat = new THREE.MeshStandardMaterial({ color: 0x6cc994, roughness: 1 });
-    for(var hi = 0; hi < 44; hi++){
-      var hx = -472 + hi * 22 + rand(-6, 6);
-      var hill = new THREE.Mesh(new THREE.SphereGeometry(rand(3.2, 5.5), 10, 8), hillMat);
-      hill.position.set(hx, -0.1, -45.4 + rand(-1.2, 1.2));
-      hill.scale.y = 0.5;
-      hill.receiveShadow = true;
-      scene.add(hill);
+    for(var hi = 0; hi < 40; hi++){
+      var ha = hi / 40 * Math.PI * 2, hr = rand(252, 292);
+      var hx = Math.cos(ha) * hr, hz = Math.sin(ha) * hr;
+      var hillM = new THREE.Mesh(new THREE.SphereGeometry(rand(3.2, 5.5), 10, 8), hillMat);
+      hillM.position.set(hx, 0.6, hz);
+      hillM.scale.y = 0.5;
+      hillM.receiveShadow = true;
+      scene.add(hillM);
     }
     var rockMat = new THREE.MeshStandardMaterial({ color: 0xb8b4cc, roughness: 1 });
-    [[-300, 78], [-240, 78.6], [-180, 78], [-110, 78.8], [-40, 78], [30, 78.6], [100, 78], [170, 78.4], [240, 77.8], [300, 78], [-290, 21], [-220, 20.4], [-150, 21], [-70, 20.6], [10, 21], [80, 20.5], [160, 21], [230, 20.6], [300, 21], [-100, 78.4], [130, 78.2]].forEach(function(p){
+    var rockPos = [];
+    for(var rk = 0; rk < 26; rk++){ var ra = rk / 26 * Math.PI * 2 + rand(-0.1, 0.1), rr2 = (rk % 3 === 0) ? rand(252, 290) : rand(305, 345); rockPos.push([Math.cos(ra) * rr2, Math.sin(ra) * rr2]); }
+    rockPos.forEach(function(p){
       var r = new THREE.Mesh(new THREE.SphereGeometry(rand(1.8, 3.4), 9, 7), rockMat);
       r.position.set(p[0], 0.12, p[1]);
       r.scale.y = 0.6;
@@ -5538,16 +5807,17 @@ three/build/three.module.js:
       scene.add(r);
     });
     var flowerCols = [0xffb0d8, 0xffe27a, 0xffffff, 0xc8a8ff, 0xff9ac8];
-    for(var fi = 0; fi < 150; fi++){
-      var fx = rand(-492, 492), fz = rand(-43, 19);
+    for(var fi = 0; fi < 180; fi++){
+      var fa = Math.random() * Math.PI * 2, fr = rand(254, 345);
+      var fx = Math.cos(fa) * fr, fz = Math.sin(fa) * fr;
       var fl = new THREE.Mesh(new THREE.SphereGeometry(rand(0.1, 0.17), 7, 6), new THREE.MeshStandardMaterial({ color: flowerCols[fi % flowerCols.length], roughness: 0.8 }));
-      fl.position.set(fx, 0.16, fz);
+      fl.position.set(fx, groundY(fx, fz) + 0.16, fz);
       fl.scale.y = 0.7;
       scene.add(fl);
     }
     var reedMat = new THREE.MeshStandardMaterial({ color: 0x4aa878, roughness: 0.9 });
     var reedPos = [];
-    for(var rp = 0; rp < 34; rp++) reedPos.push([-464 + rp * 28 + rand(-8, 8), (rp % 2 === 0) ? -44.4 : 21.4]);
+    for(var rp = 0; rp < 40; rp++){ var rpa = rp / 40 * Math.PI * 2 + rand(-0.05, 0.05), rpr = rand(332, 352); reedPos.push([Math.cos(rpa) * rpr, Math.sin(rpa) * rpr]); }
     reedPos.forEach(function(p){
       var reed = new THREE.Group();
       for(var k = 0; k < 4; k++){
@@ -5563,7 +5833,7 @@ three/build/three.module.js:
     /* —— 粉色花树 —— */
     var leafGeo = new THREE.SphereGeometry(1, 6, 4); leafGeo.scale(0.3, 0.1, 0.2);
     var leafDummy = new THREE.Object3D();
-    function addTree(x, z, s, col){
+    function addTree(x, z, s, col, ty){
       var g = new THREE.Group();
       var bark = new THREE.MeshStandardMaterial({ color: 0x7a4e34, roughness: 1 });
       var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * s, 0.36 * s, 2.3 * s, 8), bark);
@@ -5599,25 +5869,64 @@ three/build/three.module.js:
         fl.position.set((k - 1.5) * 0.55 * s, (2.9 + (k % 2) * 0.8) * s, 0.95 * s);
         g.add(fl);
       }
-      g.position.set(x, 0, z);
+      g.position.set(x, ty || 0, z);
       scene.add(g);
     }
-    for(var ti = 0; ti < 38; ti++){
-      var tx = -482 + ti * 26 + rand(-6, 6);
-      var tz = (ti % 3 === 0) ? rand(-42, -28) : rand(-24, 16);
-      if(Math.abs(tx) < 100 && Math.abs(tz - 8) < 18) continue;
-      addTree(tx, tz, rand(1.8, 2.6), (ti % 2 === 0) ? 0xffa8d4 : 0xffb4da);
+    for(var ti = 0; ti < 64; ti++){
+      var ta = ti * 2.399963 + rand(-0.15, 0.15);
+      var tr = 36 + Math.sqrt(ti / 64) * 205 + rand(-8, 8);
+      var tx = Math.cos(ta) * tr, tz = Math.sin(ta) * tr;
+      if(Math.abs(tx) < 22 && tz > 144 && tz < 202) continue;
+      var ty = groundY(tx, tz) - 1.2;
+      addTree(tx, tz, rand(1.9, 3.0), (ti % 2 === 0) ? 0xffa8d4 : 0xffb4da, ty);
+    }
+
+    /* —— 河流（从高山上流下来的小溪，可钓淡水鱼） —— */
+    var riverMat = new THREE.MeshStandardMaterial({ color: 0x35c8e8, roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.82, emissive: 0x0b5f8a, emissiveIntensity: 0.35 });
+    var foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
+    var bankMat = new THREE.MeshStandardMaterial({ color: 0x9a94b8, roughness: 1 });
+    var RN = 48;
+    for(var rs = 0; rs < RN; rs++){
+      var tA = rs / RN, tB = (rs + 1) / RN;
+      var pA = riverPoint(tA), pB = riverPoint(tB);
+      var mx = (pA.x + pB.x) / 2, mz = (pA.z + pB.z) / 2;
+      var segLen = Math.sqrt((pB.x - pA.x) * (pB.x - pA.x) + (pB.z - pA.z) * (pB.z - pA.z)) + 1.2;
+      var yA = groundY(pA.x, pA.z), yB = groundY(pB.x, pB.z);
+      var my = (yA + yB) / 2 + 0.42;
+      var wSeg = RIVER.half * 2 * (0.55 + 0.45 * tA);
+      var rbox = new THREE.Mesh(new THREE.BoxGeometry(wSeg, 0.6, segLen), riverMat);
+      rbox.position.set(mx, my, mz);
+      rbox.rotation.y = Math.atan2(pB.x - pA.x, pB.z - pA.z);
+      rbox.rotation.x = -Math.atan2(yB - yA, segLen);
+      rbox.renderOrder = 2;
+      scene.add(rbox);
+      if(rs % 2 === 0){
+        var foam = new THREE.Mesh(new THREE.SphereGeometry(0.9 + (rs % 3) * 0.5, 6, 5), foamMat);
+        foam.position.set(mx + rand(-2, 2), my + 0.32, mz + rand(-2, 2));
+        foam.scale.set(1.4, 0.35, 1.4);
+        scene.add(foam);
+      }
+      if(rs % 2 === 1){
+        [-1, 1].forEach(function(sd){
+          var bk = new THREE.Mesh(new THREE.SphereGeometry(rand(0.9, 1.9), 8, 6), bankMat);
+          var nx = -(pB.z - pA.z), nz = (pB.x - pA.x);
+          var nl = Math.sqrt(nx * nx + nz * nz) || 1;
+          bk.position.set(mx + nx / nl * sd * (wSeg / 2 + 1.2), my - 0.2, mz + nz / nl * sd * (wSeg / 2 + 1.2));
+          bk.scale.y = 0.6;
+          scene.add(bk);
+        });
+      }
     }
 
     /* —— 港口 —— */
     var dockMat = new THREE.MeshStandardMaterial({ color: 0xb08a5a, roughness: 0.9 });
-    var dock = new THREE.Mesh(new THREE.BoxGeometry(6, 0.35, 18), dockMat);
-    dock.position.set(-170, 0.55, 84);
+    var dock = new THREE.Mesh(new THREE.BoxGeometry(6, 0.35, 44), dockMat);
+    dock.position.set(0, 0.55, 372);
     scene.add(dock);
     for(var dp = 0; dp < 4; dp++){
       [-2.6, 2.6].forEach(function(sx){
         var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 1.6, 8), dockMat);
-        pole.position.set(-170 + sx, 0.3, 77 + dp * 5);
+        pole.position.set(sx, 0.3, 356 + dp * 11);
         scene.add(pole);
       });
     }
@@ -5629,11 +5938,11 @@ three/build/three.module.js:
     sg.fillText('港口', 64, 34);
     var signTex = new THREE.CanvasTexture(signCv);
     var sign = new THREE.Mesh(new THREE.PlaneGeometry(5, 2.5), new THREE.MeshBasicMaterial({ map: signTex, side: THREE.DoubleSide }));
-    sign.position.set(-170, 4.2, 73.4);
+    sign.position.set(0, 4.4, 331.4);
     sign.rotation.y = Math.PI;
     scene.add(sign);
     var signPost = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 4.2, 8), dockMat);
-    signPost.position.set(-170, 2.1, 73.6);
+    signPost.position.set(0, 2.2, 331.6);
     scene.add(signPost);
     portBoat = new THREE.Group();
     var hull = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.0, 1.6), new THREE.MeshStandardMaterial({ color: 0xc0503a, roughness: 0.7 }));
@@ -5646,12 +5955,308 @@ three/build/three.module.js:
     sail.position.set(0.7, 2.5, 0.02); portBoat.add(sail);
     var cabin = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.8, 0.9), new THREE.MeshStandardMaterial({ color: 0x9ac4e0, roughness: 0.8 }));
     cabin.position.set(-1.0, 0.95, 0); portBoat.add(cabin);
-    portBoat.position.set(-170, 0.1, 104);
+    portBoat.position.set(0, 0.1, 420);
     scene.add(portBoat);
+
+    /* —— 地图点缀：灯塔 / 木桥 / 沙滩野餐 / 路牌 / 海鸥 / 礁石 —— */
+    // 灯塔（港口东侧沙滩）
+    var lhG = new THREE.Group();
+    var lhMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8 });
+    var lhRed = new THREE.MeshStandardMaterial({ color: 0xd8382e, roughness: 0.7 });
+    var lhBase = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.8, 22, 16), lhMat);
+    lhBase.position.y = 11; lhG.add(lhBase);
+    [5, 13, 19].forEach(function(hy){
+      var ring = new THREE.Mesh(new THREE.CylinderGeometry(4.9, 5.2, 3.0, 16), lhRed);
+      ring.position.y = hy; lhG.add(ring);
+    });
+    var lhLamp = new THREE.Mesh(new THREE.SphereGeometry(2.8, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfff2a8 }));
+    lhLamp.position.y = 24.5; lhG.add(lhLamp);
+    var lhCap = new THREE.Mesh(new THREE.ConeGeometry(4.4, 5, 12), lhRed);
+    lhCap.position.y = 29; lhG.add(lhCap);
+    lhG.position.set(152, 0.35, 306); scene.add(lhG);
+
+    // 跨河木桥
+    var bridgeG = new THREE.Group();
+    var plankMat = new THREE.MeshStandardMaterial({ color: 0xb08a5a, roughness: 0.9 });
+    for(var bp = 0; bp < 12; bp++){
+      var pl = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.3, 3.8), plankMat);
+      pl.position.set(0, 0, (bp - 5.5) * 2.2);
+      bridgeG.add(pl);
+    }
+    [-3.2, 3.2].forEach(function(sd){
+      var rail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 26), plankMat);
+      rail.position.set(sd, 1.5, 0); bridgeG.add(rail);
+      [-11.5, -5.5, 0, 5.5, 11.5].forEach(function(pz){
+        var post = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.7, 0.32), plankMat);
+        post.position.set(sd, 0.85, pz); bridgeG.add(post);
+      });
+    });
+    var brp = riverPoint(0.82);
+    bridgeG.position.set(brp.x, groundY(brp.x, brp.z) + 1.15, brp.z);
+    bridgeG.rotation.y = Math.atan2(RIVER.dz, -RIVER.dx);
+    scene.add(bridgeG);
+
+    // 沙滩野餐区（遮阳伞 + 椅子 + 篮子）
+    function addPicnic(px, pz, col){
+      var pg = new THREE.Group();
+      var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 8, 8), plankMat);
+      pole.position.y = 4; pg.add(pole);
+      var umb = new THREE.Mesh(new THREE.ConeGeometry(4.6, 2.2, 12), new THREE.MeshStandardMaterial({ color: col, roughness: 0.8 }));
+      umb.position.y = 8.4; pg.add(umb);
+      var towel = new THREE.Mesh(new THREE.BoxGeometry(6, 0.12, 4.2), new THREE.MeshStandardMaterial({ color: 0xfff0f6, roughness: 0.9 }));
+      towel.position.set(1.5, 0.12, 0); pg.add(towel);
+      [-1.2, 1.2].forEach(function(cx){
+        var chair = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.3, 1.8), new THREE.MeshStandardMaterial({ color: 0xffb4da, roughness: 0.8 }));
+        chair.position.set(cx, 0.5, 2.6); pg.add(chair);
+        var back = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.5, 0.25), new THREE.MeshStandardMaterial({ color: 0xffb4da, roughness: 0.8 }));
+        back.position.set(cx, 1.2, 3.4); pg.add(back);
+      });
+      var basket = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.7, 1.1, 10), new THREE.MeshStandardMaterial({ color: 0xc08a4a, roughness: 0.9 }));
+      basket.position.set(-2.4, 0.7, 0.4); pg.add(basket);
+      pg.position.set(px, groundY(px, pz) + 0.05, pz);
+      pg.rotation.y = Math.random() * 2;
+      scene.add(pg);
+    }
+    addPicnic(-62, 330, 0xff8fb8);
+    addPicnic(62, 336, 0x8fd0ff);
+
+    // 欢迎路牌（出生点前方）
+    var wc = document.createElement('canvas'); wc.width = 256; wc.height = 128;
+    var wg = wc.getContext('2d');
+    wg.fillStyle = '#8a5a34'; wg.fillRect(0, 0, 256, 128);
+    wg.strokeStyle = '#ffd24a'; wg.lineWidth = 8; wg.strokeRect(5, 5, 246, 118);
+    wg.fillStyle = '#fff6d8'; wg.font = '900 44px system-ui, sans-serif'; wg.textAlign = 'center'; wg.textBaseline = 'middle';
+    wg.fillText('云咩岛', 128, 46);
+    wg.font = '700 30px system-ui, sans-serif';
+    wg.fillText('欢迎来钓鱼', 128, 94);
+    var wtex = new THREE.CanvasTexture(wc);
+    var wpole = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 5.2, 8), plankMat);
+    wpole.position.set(0, 0.35 + 2.6, 282); scene.add(wpole);
+    var wsign = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 2.7), new THREE.MeshBasicMaterial({ map: wtex, side: THREE.DoubleSide }));
+    wsign.position.set(0, 0.35 + 4.6, 282.2); scene.add(wsign);
+
+    // 礁石群（海里）
+    for(var rf = 0; rf < 10; rf++){
+      var rfa = rf / 10 * Math.PI * 2 + 0.5, rfr = 430 + (rf % 3) * 40;
+      var rfM = new THREE.Mesh(new THREE.SphereGeometry(rand(8, 16), 8, 6), new THREE.MeshStandardMaterial({ color: 0x8a86a8, roughness: 1 }));
+      rfM.position.set(Math.cos(rfa) * rfr, rand(-2, 3), Math.sin(rfa) * rfr);
+      rfM.scale.y = rand(0.5, 0.9);
+      scene.add(rfM);
+    }
+
+    // 海鸥（绕岛盘旋）
+    gullRing = new THREE.Group();
+    var gullMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    for(var gi = 0; gi < 7; gi++){
+      var ga = gi / 7 * Math.PI * 2, gr = 320 + (gi % 3) * 70;
+      var gg = new THREE.Group();
+      var gb = new THREE.Mesh(new THREE.SphereGeometry(1.3, 6, 5), gullMat);
+      gb.scale.set(1, 0.6, 2.2); gg.add(gb);
+      [-1, 1].forEach(function(sd){
+        var wing = new THREE.Mesh(new THREE.ConeGeometry(0.8, 5.2, 3), gullMat);
+        wing.rotation.z = sd * 1.35; wing.rotation.x = Math.PI / 2;
+        wing.position.set(sd * 2.8, 0.4, 0); wing.scale.set(1, 1, 0.35);
+        gg.add(wing);
+      });
+      gg.position.set(Math.cos(ga) * gr, 34 + (gi % 3) * 9, Math.sin(ga) * gr);
+      gg.rotation.y = -ga;
+      gullRing.add(gg);
+    }
+    scene.add(gullRing);
+
+    /* —— 果树 —— */
+    fruitTrees = [];
+    [[0, 264], [58, 270], [-58, 270], [128, 262], [-120, 268], [190, 240]].forEach(function(fp){
+      var fg = new THREE.Group();
+      var trunkM = new THREE.MeshStandardMaterial({ color: 0x7a4e34, roughness: 1 });
+      var tr = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.78, 3.4, 8), trunkM);
+      tr.position.y = 1.7; fg.add(tr);
+      var leafM = new THREE.MeshStandardMaterial({ color: 0x5fc868, roughness: 0.9 });
+      [[0, 4.4, 0, 2.4], [-1.6, 3.8, 0.4, 1.7], [1.6, 3.9, -0.3, 1.7], [0.2, 5.6, 0.3, 1.5]].forEach(function(c){
+        var b = new THREE.Mesh(new THREE.SphereGeometry(c[3], 10, 8), leafM);
+        b.position.set(c[0], c[1], c[2]); fg.add(b);
+      });
+      var apples = [];
+      for(var ai = 0; ai < 8; ai++){
+        var ap = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), new THREE.MeshStandardMaterial({ color: 0xff4a4a, roughness: 0.5, emissive: 0x441010 }));
+        var aa = ai / 8 * Math.PI * 2;
+        ap.position.set(Math.cos(aa) * 1.9, 3.6 + (ai % 3) * 0.6, Math.sin(aa) * 1.9);
+        fg.add(ap);
+        apples.push({ mesh: ap, home: ap.position.clone(), state: 0 });
+      }
+      fg.position.set(fp[0], groundY(fp[0], fp[1]), fp[1]);
+      fg.scale.setScalar(1.35);
+      scene.add(fg);
+      fruitTrees.push({ x: fp[0], z: fp[1], g: fg, apples: apples, shakeT: 0, cd: 0 });
+    });
+
+    /* —— 咩咩自己打造的山洞（南坡半山腰） —— */
+    var caveG = new THREE.Group();
+    var rockM = new THREE.MeshStandardMaterial({ color: 0x8a86a8, roughness: 1 });
+    var rockD = new THREE.MeshStandardMaterial({ color: 0x6f6b90, roughness: 1 });
+    var hole = new THREE.Mesh(new THREE.CircleGeometry(5.4, 24), new THREE.MeshBasicMaterial({ color: 0x0a0818 }));
+    hole.position.set(0, 5.4, -7.6); hole.scale.setScalar(1.45); caveG.add(hole);
+    var wallM = new THREE.MeshStandardMaterial({ color: 0x3a3558, roughness: 1, side: THREE.DoubleSide });
+    [-1, 1].forEach(function(sd){ var sw = new THREE.Mesh(new THREE.BoxGeometry(0.5, 13, 10.5), wallM); sw.position.set(sd * 6.5, 6.5, -2.75); caveG.add(sw); });
+    var roof = new THREE.Mesh(new THREE.BoxGeometry(13.5, 0.5, 10.5), wallM); roof.position.set(0, 12.6, -2.75); caveG.add(roof);
+    var archL = new THREE.Mesh(new THREE.SphereGeometry(3.6, 10, 8), rockM);
+    archL.position.set(-6.2, 3.6, 0.6); archL.scale.set(1.1, 1.7, 1.4); caveG.add(archL);
+    var archR = new THREE.Mesh(new THREE.SphereGeometry(3.6, 10, 8), rockM);
+    archR.position.set(6.2, 3.6, 0.6); archR.scale.set(1.1, 1.7, 1.4); caveG.add(archR);
+    var archT = new THREE.Mesh(new THREE.SphereGeometry(5.6, 12, 9), rockD);
+    archT.position.set(0, 13.2, 0.4); archT.scale.set(1.9, 0.85, 1.3); caveG.add(archT);
+    var caveFloor = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.8, 19), new THREE.MeshStandardMaterial({ color: 0x9a94b8, roughness: 0.95 }));
+    caveFloor.position.set(0, 0.2, 0.4); caveG.add(caveFloor);
+    // 门楣木牌
+    var ccv = document.createElement('canvas'); ccv.width = 256; ccv.height = 96;
+    var cg2 = ccv.getContext('2d');
+    cg2.fillStyle = '#8a5a34'; cg2.fillRect(0, 0, 256, 96);
+    cg2.strokeStyle = '#ffd24a'; cg2.lineWidth = 6; cg2.strokeRect(4, 4, 248, 88);
+    cg2.fillStyle = '#fff6d8'; cg2.font = '900 44px system-ui, sans-serif'; cg2.textAlign = 'center'; cg2.textBaseline = 'middle';
+    cg2.fillText('咩咩山洞', 128, 50);
+    var ctex = new THREE.CanvasTexture(ccv);
+    var cSign = new THREE.Mesh(new THREE.PlaneGeometry(8, 3), new THREE.MeshBasicMaterial({ map: ctex, side: THREE.DoubleSide }));
+    cSign.position.set(0, 17.4, 1.2); caveG.add(cSign);
+    // 洞内小床 + 木箱 + 火把
+    var bedM = new THREE.MeshStandardMaterial({ color: 0xffd6e4, roughness: 0.9 });
+    var bed = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.2, 2.2), bedM);
+    bed.position.set(-3.4, 1.2, -2.5); caveG.add(bed);
+    var pillow = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }));
+    pillow.position.set(-4.8, 2.0, -2.5); caveG.add(pillow);
+    var chest = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.4, 1.4), new THREE.MeshStandardMaterial({ color: 0xc08a4a, roughness: 0.8 }));
+    chest.position.set(3.6, 1.3, -2.6); caveG.add(chest);
+    // 洞内篝火
+    var fireG = new THREE.Group();
+    for(var fs = 0; fs < 8; fs++){
+      var fsa = fs / 8 * Math.PI * 2;
+      var fstone = new THREE.Mesh(new THREE.SphereGeometry(0.42, 6, 5), rockD);
+      fstone.position.set(Math.cos(fsa) * 1.15, 0.28, Math.sin(fsa) * 1.15);
+      fstone.scale.set(1, 0.75, 1); fireG.add(fstone);
+    }
+    var logM = new THREE.MeshStandardMaterial({ color: 0x7a4a2a, roughness: 0.95 });
+    [-0.45, 0.45].forEach(function(lr){
+      var lg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.7, 6), logM);
+      lg.position.y = 0.42; lg.rotation.z = Math.PI / 2; lg.rotation.y = lr; fireG.add(lg);
+    });
+    var fl1 = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.5, 8), new THREE.MeshBasicMaterial({ color: 0xff7a1a }));
+    fl1.position.y = 1.15; fireG.add(fl1);
+    var fl2 = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.95, 7), new THREE.MeshBasicMaterial({ color: 0xffd24a }));
+    fl2.position.y = 1.0; fireG.add(fl2);
+    fireG.position.set(0.2, 0.6, 1.5);
+    caveG.add(fireG);
+    caveFlames = [fl1, fl2];
+    caveFire = fireG;
+    // 火光
+    var fireLight = new THREE.PointLight(0xffa040, 2.2, 26, 1.6);
+    fireLight.position.set(0.2, 2.4, 1.8); caveG.add(fireLight);
+    caveFireLight = fireLight;
+
+    [-1, 1].forEach(function(sd){
+      var torch = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 2.4, 6), new THREE.MeshStandardMaterial({ color: 0x8a5a3a, roughness: 0.9 }));
+      torch.position.set(sd * 8.6, 3.2, 2.2); caveG.add(torch);
+      var flame = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffb347 }));
+      flame.position.set(sd * 8.6, 4.8, 2.2); flame.scale.set(0.8, 1.3, 0.8); caveG.add(flame);
+    });
+    var cavePos = { x: 0, z: 168 };
+    caveG.scale.setScalar(1.3);
+    caveG.position.set(cavePos.x, CAVE_FLOOR_Y - 0.78, cavePos.z);
+    scene.add(caveG);
+
+    /* —— 居民（按设定图复刻：警长 / 魔法师 / 夜行 / 森林 / 橙子） —— */
+    function rBox(w, h, d, col, x, y, z){ var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: col, roughness: 0.85 })); m.position.set(x, y, z); return m; }
+    function rBall(r, col, x, y, z, sx, sy, sz){ var m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), new THREE.MeshStandardMaterial({ color: col, roughness: 0.85 })); m.position.set(x, y, z); if(sx) m.scale.set(sx, sy, sz); return m; }
+    function rCyl(rt, rb, h, col, x, y, z){ var m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 12), new THREE.MeshStandardMaterial({ color: col, roughness: 0.85 })); m.position.set(x, y, z); return m; }
+    function rCone(r, h, col, x, y, z){ var m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 12), new THREE.MeshStandardMaterial({ color: col, roughness: 0.85 })); m.position.set(x, y, z); return m; }
+    function makeResident(type){
+      var g = new THREE.Group();
+      g.add(rBall(1.0, 0xffffff, 0, 1.9, 0, 1, 1.1, 0.9));
+      g.add(rBall(0.88, 0xffffff, 0, 3.25, 0.05));
+      [-1, 1].forEach(function(sd){ var e = rBall(0.42, 0xffffff, sd * 1.0, 3.3, 0, 0.75, 0.42, 0.5); e.rotation.z = sd * -0.5; g.add(e); g.add(rBall(0.22, 0xffc0d0, sd * 1.02, 3.28, 0.12, 0.8, 0.5, 0.4)); });
+      [-1, 1].forEach(function(sd){ g.add(rBall(0.14, 0x2a1a3a, sd * 0.34, 3.32, 0.8)); g.add(rBall(0.06, 0xffffff, sd * 0.3, 3.38, 0.9)); g.add(rBall(0.12, 0xffb0c0, sd * 0.58, 3.08, 0.72, 1, 0.6, 0.4)); });
+      g.add(rBall(0.09, 0xff8aa0, 0, 3.12, 0.86, 1, 0.8, 0.7));
+      [-1, 1].forEach(function(sd){ g.add(rCyl(0.3, 0.34, 1.1, 0xffffff, sd * 0.42, 0.65, 0)); var a = rBall(0.3, 0xffffff, sd * 1.05, 1.95, 0, 0.8, 1.3, 0.8); a.rotation.z = sd * -0.35; g.add(a); });
+      if(type === 'sheriff'){
+        g.add(rCyl(0.98, 1.05, 1.9, 0x2a3a6a, 0, 1.95, 0));
+        g.add(rBox(0.9, 0.75, 0.2, 0xffffff, 0, 2.5, 0.82));
+        g.add(rBox(0.22, 0.75, 0.14, 0xffd24a, 0, 2.4, 0.92));
+        g.add(rBall(0.16, 0xffd24a, 0.5, 2.6, 0.88, 1, 1, 0.3));
+        g.add(rCyl(1.02, 1.05, 0.26, 0x6b4526, 0, 1.55, 0));
+        [-1, 1].forEach(function(sd){ g.add(rBox(0.5, 0.45, 0.3, 0x6b4526, sd * 0.78, 1.5, 0.62)); });
+        g.add(rCyl(0.62, 0.66, 0.26, 0x1e2a52, 0, 4.02, 0));
+        g.add(rBall(0.56, 0x1e2a52, 0, 4.14, 0, 1, 0.62, 1));
+        g.add(rCyl(0.58, 0.58, 0.1, 0xffd24a, 0, 3.95, 0));
+        [-1, 1].forEach(function(sd){ g.add(rBox(0.5, 0.28, 0.8, 0x6b4526, sd * 0.42, 0.14, 0.12)); });
+      } else if(type === 'mage'){
+        g.add(rCyl(0.95, 1.25, 2.4, 0x2c2a6a, 0, 1.5, 0));
+        g.add(rCyl(0.9, 1.55, 1.5, 0x34307a, 0, 2.35, -0.05));
+        g.add(rCyl(1.25, 1.35, 0.16, 0x1c1848, 0, 3.95, 0));
+        g.add(rCone(0.72, 1.7, 0x262260, 0.1, 4.8, 0));
+        g.add(rCone(0.5, 0.9, 0x262260, 0.55, 5.35, 0));
+        [-0.5, 0.4, 0, 0.6].forEach(function(k, i){ g.add(rBall(0.09, 0xffd24a, k, 4.15 + (i % 2) * 0.25, 0.7 + (i % 2) * 0.2, 1, 1, 0.4)); });
+        g.add(rCyl(0.98, 1.0, 0.2, 0x7a5a3a, 0, 2.15, 0));
+        g.add(rBall(0.22, 0x8a6a44, 0.75, 2.0, 0.5));
+        var staff = rCyl(0.07, 0.07, 2.8, 0x7a5a3a, 1.45, 2.2, 0.25); staff.rotation.z = -0.12; g.add(staff);
+        g.add(rBall(0.24, 0xffd24a, 1.62, 3.62, 0.25, 1, 1, 0.5));
+        [-1, 1].forEach(function(sd){ g.add(rCyl(0.3, 0.34, 0.24, 0x1e1a4a, sd * 0.42, 0.12, 0.1)); });
+      } else if(type === 'bat'){
+        g.add(rCyl(0.96, 1.0, 1.1, 0x2c2650, 0, 2.2, 0));
+        g.add(rCyl(0.95, 1.05, 0.85, 0x3a2e6a, 0, 1.3, 0));
+        g.add(rCyl(0.92, 1.5, 0.9, 0x2a2350, 0, 2.9, -0.1));
+        g.add(rBox(0.66, 0.34, 0.3, 0x6a5ac8, -0.34, 3.36, 0.78));
+        g.add(rBox(0.66, 0.34, 0.3, 0x6a5ac8, 0.34, 3.36, 0.78));
+        g.add(rBox(2.2, 0.12, 0.16, 0x1c1838, 0, 3.38, 0.6));
+        g.add(rBall(0.14, 0xffd24a, 0.55, 2.75, 0.86, 1, 1, 0.3));
+        g.add(rCyl(0.98, 1.0, 0.18, 0x9aa0c8, 0, 1.78, 0));
+        g.add(rBall(0.18, 0xd8dcf0, 0, 1.78, 0.95, 1, 1, 0.4));
+        [-1, 1].forEach(function(sd){ g.add(rCyl(0.3, 0.34, 0.24, 0x1c1838, sd * 0.42, 0.12, 0.1)); });
+      } else if(type === 'druid'){
+        g.add(rCyl(0.9, 1.1, 1.5, 0x3f7a4a, 0, 1.4, 0));
+        g.add(rCyl(0.98, 1.05, 0.5, 0x4a8a55, 0, 2.45, 0));
+        g.add(rCyl(0.9, 1.6, 1.6, 0x356b40, 0, 2.3, -0.1));
+        g.add(rBall(0.95, 0x356b40, 0, 3.5, -0.35, 1, 1.1, 1));
+        [-1, 1].forEach(function(sd){ g.add(rCyl(0.32, 0.32, 0.5, 0x4a8a55, sd * 0.3, 2.72, 0.78)); });
+        g.add(rBall(0.3, 0x6fc84a, 0.3, 3.95, 0.55, 1.3, 0.5, 0.6));
+        g.add(rBall(0.3, 0x6fc84a, -0.3, 3.98, 0.55, 1.3, 0.5, 0.6));
+        g.add(rCyl(0.98, 1.0, 0.14, 0x9a7a4a, 0, 1.75, 0));
+        g.add(rBall(0.16, 0xffd24a, 0, 2.55, 0.85));
+        g.add(rCone(0.22, 0.4, 0x8a5a34, 0.75, 1.6, 0.6));
+        [-1, 1].forEach(function(sd){ g.add(rBall(0.3, 0xffe0c8, sd * 0.42, 0.14, 0.1, 1, 0.6, 1.2)); });
+      } else {
+        g.add(rCyl(0.96, 1.02, 0.9, 0xffffff, 0, 2.2, 0));
+        g.add(rCyl(0.95, 1.15, 1.0, 0xff8a2a, 0, 1.35, 0));
+        [-1, 1].forEach(function(sd){ g.add(rCyl(0.26, 0.26, 0.95, 0xff8a2a, sd * 0.42, 2.45, 0.55)); });
+        g.add(rBox(0.9, 0.5, 0.16, 0xff8a2a, 0, 2.15, 0.86));
+        g.add(rBall(0.2, 0xffa040, 0, 2.15, 0.96, 1, 1, 0.5));
+        g.add(rCyl(0.98, 1.0, 0.16, 0x7ac84a, 0, 1.82, 0));
+        g.add(rBall(0.7, 0x7ac84a, 0, 2.75, 0.42, 1.7, 0.5, 1));
+        g.add(rBall(0.78, 0xff9a2e, 0, 4.02, 0, 1, 0.75, 1));
+        g.add(rCyl(0.86, 0.9, 0.14, 0xff8a2a, 0, 3.82, 0));
+        g.add(rCyl(0.07, 0.07, 0.3, 0x6a8a3a, 0.12, 4.72, 0));
+        g.add(rBall(0.24, 0x6fc84a, 0.32, 4.85, 0, 1.4, 0.5, 0.7));
+        g.add(rBall(0.24, 0x6fc84a, -0.12, 4.9, 0, 1.4, 0.5, 0.7));
+        [-1, 1].forEach(function(sd){ g.add(rBall(0.3, 0xffe0c8, sd * 0.42, 0.14, 0.1, 1, 0.6, 1.2)); });
+      }
+      return g;
+    }
+    residents = [];
+    [
+      { type: 'sheriff', name: '警长咩咩', x: 52, z: 310, talk: '欢迎来到云咩岛，注意别在河边滑倒。' },
+      { type: 'mage', name: '魔法师咩咩', x: -52, z: 312, talk: '星空下钓鱼，最容易钓到稀有的鱼。' },
+      { type: 'bat', name: '夜行咩咩', x: 150, z: 318, talk: '白天好……哦不，晚上好。' },
+      { type: 'druid', name: '森林咩咩', x: -165, z: 300, talk: '山上的果树都是我照料的，摇一摇就有果子吃。' },
+      { type: 'orange', name: '橙子咩咩', x: 90, z: 296, talk: '来一个橙子吗？甜得很。' }
+    ].forEach(function(cfg){
+      var rg = makeResident(cfg.type);
+      rg.position.set(cfg.x, groundY(cfg.x, cfg.z), cfg.z);
+      scene.add(rg);
+      residents.push({ cfg: cfg, g: rg, baseY: rg.position.y });
+    });
 
     /* —— 远山 —— */
     var mountCols = [0xa88ae0, 0xd09ae0, 0x8f7ad8, 0xd8a4e8];
-    [[-260, -380, 130, 0.5], [0, -410, 160, 0.55], [260, -380, 130, 0.5], [150, -350, 95, 0.45]].forEach(function(m, i){
+    var mounts = [[-260, -420, 150, 0.5], [0, -450, 180, 0.55], [260, -420, 150, 0.5], [150, -390, 105, 0.45]];
+    for(var mi2 = 0; mi2 < 12; mi2++){ var ma = mi2 / 12 * Math.PI * 2 + 0.26; var mr = 560 + (mi2 % 3) * 90; mounts.push([Math.cos(ma) * mr, Math.sin(ma) * mr, 110 + (mi2 % 4) * 32, 0.45 + (mi2 % 3) * 0.08]); }
+    mounts.forEach(function(m, i){
       var geo = new THREE.SphereGeometry(m[2], 18, 12, 0, Math.PI * 2, 0, Math.PI / 2);
       var mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: mountCols[i], roughness: 1 }));
       mesh.position.set(m[0], -0.4, m[1]);
@@ -5680,6 +6285,7 @@ three/build/three.module.js:
     addCloud(340, 140, -340, 15);
     addCloud(-500, 125, -310, 13);
     addCloud(500, 132, -300, 14);
+    for(var ci = 0; ci < 10; ci++){ var ca = ci / 10 * Math.PI * 2 + 0.2; addCloud(Math.cos(ca) * 640, 118 + (ci % 3) * 22, Math.sin(ca) * 640, 13 + (ci % 3) * 2); }
 
     /* —— 萤火虫 / 星光粒子 —— */
     var flyCount = 300;
@@ -5688,7 +6294,7 @@ three/build/three.module.js:
     var fcol = new Float32Array(flyCount * 3);
     var palette = [[1, 0.92, 0.65], [1, 0.72, 0.88], [0.62, 0.92, 1], [1, 1, 1]];
     for(var i = 0; i < flyCount; i++){
-      fpos[i * 3] = rand(-495, 495);
+      fpos[i * 3] = rand(-700, 700);
       fpos[i * 3 + 1] = rand(1, 32);
       fpos[i * 3 + 2] = rand(-265, 265);
       var pc = palette[Math.floor(Math.random() * palette.length)];
@@ -5707,7 +6313,7 @@ three/build/three.module.js:
     var spGeo = new THREE.BufferGeometry();
     var spPos = new Float32Array(spCount * 3);
     for(var spi = 0; spi < spCount; spi++){
-      spPos[spi * 3] = rand(-496, 496);
+      spPos[spi * 3] = rand(-720, 720);
       spPos[spi * 3 + 1] = 0.24;
       spPos[spi * 3 + 2] = (spi % 2 === 0) ? rand(-265, -50) : rand(88, 265);
     }
@@ -5770,7 +6376,7 @@ three/build/three.module.js:
 
     /* —— 小羊 —— */
     sheep = buildSheep();
-    sheep.position.set(0, 0, 4);
+    sheep.position.set(0, 0.35, 300);
     sheep.scale.setScalar(1.75);
     scene.add(sheep);
 
@@ -5983,9 +6589,10 @@ three/build/three.module.js:
       var sp2r = SPECIES_MAP[pool[Math.floor(Math.random() * pool.length)]];
       if(sp2r.rarity > sp.rarity) sp = sp2r;
     }
-    var zone = habitat === 'river' ? LAKE : SEA;
-    var x = rand(zone.x0 + 2, zone.x1 - 2);
-    var z = rand(zone.z0 + 2, zone.z1 - 2);
+    var zone = SEA;
+    var x, z;
+    if(habitat === 'river'){ zone = { river: true }; var rpv = riverRandPoint(0.74, 0.96); x = rpv.x; z = rpv.z; }
+    else { var rp0 = ringPoint(380, 720); x = rp0.x; z = rp0.z; }
     var g = new THREE.Group();
     var mat = new THREE.MeshBasicMaterial({ color: 0x14141c, transparent: true, opacity: 0.82, depthWrite: false });
     var body = new THREE.Mesh(shadowBodyGeo, mat);
@@ -6023,13 +6630,13 @@ three/build/three.module.js:
     });
     var len = 3.0 + clamp(sp.smax / 300, 0, 1) * 4.2;
     var sc = len / 2.5;
-    g.scale.setScalar(sc);
+    g.scale.setScalar(habitat === 'river' ? sc * 0.6 : sc);
     g.position.set(x, SHADOW_Y, z);
     g.renderOrder = 1;
     scene.add(g);
     var obj = {
       sp: sp, habitat: habitat, group: g, material: mat,
-      x: x, z: z, tx: rand(zone.x0 + 2, zone.x1 - 2), tz: rand(zone.z0 + 2, zone.z1 - 2),
+      x: x, z: z, tx: (habitat === 'river' ? riverRandPoint(0.74, 0.96).x : ringPoint(380, 720).x), tz: (habitat === 'river' ? riverRandPoint(0.74, 0.96).z : ringPoint(380, 720).z), sy: (habitat === 'river' ? (groundY(x, z) + 0.42) : SHADOW_Y),
       speed: rand(3.5, 6.5), phase: rand(0, 6.28), attracted: false, baitX: 0, baitZ: 0,
       zone: zone
     };
@@ -6095,9 +6702,10 @@ three/build/three.module.js:
         s.group.rotation.y = -Math.atan2(dz, dx);
       }
       if(!s.attracted && d < 2.6){
-        s.tx = rand(s.zone.x0 + 2, s.zone.x1 - 2);
-        s.tz = rand(s.zone.z0 + 2, s.zone.z1 - 2);
+        if(s.zone && s.zone.river){ var rpR = riverRandPoint(0.74, 0.96); s.tx = rpR.x; s.tz = rpR.z; s.sy = groundY(s.x, s.z) + 0.5; }
+        else { var rp1 = ringPoint(380, 720); s.tx = rp1.x; s.tz = rp1.z; }
       }
+      if(s.zone && s.zone.river) s.sy = groundY(s.x, s.z) + 0.42;
       if(gameState === 'waiting' && fishing.target === s && fishing.pecking){
         var pk2 = Math.min(1, fishing.peckT / PECK_DUR);
         var lunge = Math.sin(pk2 * Math.PI);
@@ -6106,14 +6714,14 @@ three/build/three.module.js:
         s.x = s.baitX + Math.cos(a) * back + Math.sin(t * 22) * 0.25 * lunge;
         s.z = s.baitZ + Math.sin(a) * back + Math.cos(t * 18) * 0.2 * lunge;
         s.group.rotation.y = -a + Math.PI + Math.sin(t * 20) * 0.55 * lunge;
-        s.group.position.set(s.x, SHADOW_Y + 0.04 + lunge * 0.09, s.z);
+        s.group.position.set(s.x, s.sy + 0.04 + lunge * 0.09, s.z);
       } else if(gameState === 'bite' && fishing.target === s){
         s.x = s.baitX + Math.sin(t * 16) * 0.7;
         s.z = s.baitZ + Math.cos(t * 14) * 0.5;
         s.group.rotation.y += dt * (Math.sin(t * 12) > 0 ? 3.4 : -3.4);
-        s.group.position.set(s.x, SHADOW_Y + 0.03 + Math.abs(Math.sin(t * 10)) * 0.04, s.z);
+        s.group.position.set(s.x, s.sy + 0.03 + Math.abs(Math.sin(t * 10)) * 0.04, s.z);
       } else {
-        s.group.position.set(s.x, SHADOW_Y + Math.sin(t * 2.2 + s.phase) * 0.025, s.z);
+        s.group.position.set(s.x, s.sy + Math.sin(t * 2.2 + s.phase) * 0.025, s.z);
       }
     }
   }
@@ -6143,10 +6751,10 @@ three/build/three.module.js:
   /* ================= 游戏状态与输入 ================= */
   var started = false;
   var gameState = 'idle'; /* idle | casting | waiting | bite | reeling */
-  var player = { x: 0, z: 4, yaw: 0, moving: false, walkT: 0 };
+  var player = { x: 0, z: 300, yaw: 0, moving: false, walkT: 0 };
   var input = { up: 0, down: 0, left: 0, right: 0, joyX: 0, joyY: 0, reel: false };
   var PECK_DUR = 0.6;
-  var fishing = { habitat: null, target: null, castT: 0, bobX: 0, bobZ: 0, waitT: 0, biteT: 0, progress: 0, tension: 0, power: 0.7, rodAnim: 0, peckN: 3, peckDone: 0, peckT: 0, pecking: false, peckCool: 0 };
+  var fishing = { habitat: null, target: null, castT: 0, bobX: 0, bobZ: 0, bobY: 0.1, waitT: 0, biteT: 0, progress: 0, tension: 0, power: 0.7, rodAnim: 0, peckN: 3, peckDone: 0, peckT: 0, pecking: false, peckCool: 0 };
   var CAST_TIME = 0.55;
   var BITE_WINDOW = 1.5;
   var reelSoundT = 0;
@@ -6168,9 +6776,14 @@ three/build/three.module.js:
     hintEl.textContent = text;
   }
 
+  function nearRiver(){
+    var dr = distToRiver(player.x, player.z);
+    return dr.d < 26 && dr.t > 0.7;
+  }
   function shoreSide(){
-    if(player.z < NORTH_SHORE_Z) return 'river';
-    if(player.z > SOUTH_SHORE_Z) return 'sea';
+    if(nearRiver()) return 'river';
+    var r = Math.sqrt(player.x * player.x + player.z * player.z);
+    if(r > 290) return 'sea';
     return null;
   }
 
@@ -6211,9 +6824,13 @@ three/build/three.module.js:
     if(nearCoin()){ sellFish(); return; }
     if(nearShop()){ openShop(); return; }
     if(nearPort()){ openPort(); return; }
+    if(nearFire()){ toggleFire(); return; }
+    if(nearResident()){ var rr = nearResident(); setHint(rr.cfg.name + '：' + rr.cfg.talk); if(sfx && sfx.click) sfx.click(); return; }
+    if(nearTree()){ shakeTree(); return; }
+    if(hunger < 20){ setHint('太饿了，没力气抛竿！先吃个果子（按 B 或点「吃果子」）'); sfx.miss(); return; }
     var side = shoreSide();
     if(!side){
-      setHint('再靠近水边一点：上方河流（淡水）或下方大海（海水）');
+      setHint('再靠近海边一点（小岛沙滩外圈）再抛竿');
       sfx.miss();
       return;
     }
@@ -6231,12 +6848,14 @@ three/build/three.module.js:
     power = clamp(power, 0, 1);
     var side = shoreSide();
     if(!side){
-      setHint('再靠近水边一点：上方河流（淡水）或下方大海（海水）');
+      setHint('再靠近海边一点（小岛沙滩外圈）再抛竿');
       sfx.miss();
       return;
     }
     ensureAudio();
     gameState = 'casting';
+    hunger = Math.max(0, hunger - 4);
+    saveHunger();
     fishing.habitat = side;
     fishing.castT = 0;
     fishing.rodAnim = 1;
@@ -6245,17 +6864,28 @@ three/build/three.module.js:
     fishing.peckT = 0;
     fishing.pecking = false;
     fishing.peckCool = 0.7;
-    var bx, bz;
+    var bx, bz, dirx, dirz;
     if(side === 'river'){
-      bx = clamp(player.x + rand(-8, 8), LAKE.x0 + 3, LAKE.x1 - 3);
-      bz = clamp(-54 - power * 110, LAKE.z0 + 3, LAKE.z1 - 2);
+      dirx = RIVER.dx; dirz = RIVER.dz;
+      var dr0 = distToRiver(player.x, player.z);
+      var t2 = clamp(dr0.t + 0.04 + power * 0.16, 0.74, 0.98);
+      var pt2 = riverPoint(t2);
+      bx = pt2.x + rand(-4, 4);
+      bz = pt2.z + rand(-4, 4);
     } else {
-      bx = clamp(player.x + rand(-8, 8), SEA.x0 + 3, SEA.x1 - 3);
-      bz = clamp(92 + power * 110, SEA.z0 + 2, SEA.z1 - 3);
+      var pr0 = Math.max(1, Math.sqrt(player.x * player.x + player.z * player.z));
+      dirx = player.x / pr0; dirz = player.z / pr0;
+      var angOff = rand(-0.12, 0.12);
+      var ca = Math.cos(angOff), sa = Math.sin(angOff);
+      var rdx = dirx * ca - dirz * sa, rdz = dirx * sa + dirz * ca;
+      var br0 = ISL.sandR + 14 + power * 150;
+      bx = rdx * br0; bz = rdz * br0;
+      dirx = rdx; dirz = rdz;
     }
     fishing.bobX = bx;
     fishing.bobZ = bz;
-    player.yaw = side === 'river' ? Math.PI : 0;
+    fishing.bobY = (side === 'river') ? (groundY(bx, bz) + 0.46) : 0.1;
+    player.yaw = Math.atan2(dirx, dirz);
     var best = null, bestD = 1e9;
     for(var i = 0; i < shadows.length; i++){
       var s = shadows[i];
@@ -6349,6 +6979,7 @@ three/build/three.module.js:
     fishLine.visible = false;
     triggerSplash(fishing.bobX, fishing.bobZ, 0x9ae8ff);
     fishBag += 1;
+    hunger = Math.max(0, hunger - 6); saveHunger(); updateHungerHud();
     var rodNow = curRod();
     showFishCard(sp, len, isNew);
     var dblTxt = '';
@@ -6420,25 +7051,30 @@ three/build/three.module.js:
       var speed = 36 * (curRod().speed || 1);
       player.x = clamp(player.x + mx * speed * dt, WALK.x0, WALK.x1);
       player.z = clamp(player.z + mz * speed * dt, WALK.z0, WALK.z1);
+      var pr2 = Math.sqrt(player.x * player.x + player.z * player.z);
+      if(pr2 > ISL.walkR){ player.x *= ISL.walkR / pr2; player.z *= ISL.walkR / pr2; }
+      if(Math.abs(player.x) < 8 && player.z < 162.5 && player.z > 150) player.z = 162.5;
       player.yaw = Math.atan2(mx, mz);
       player.moving = true;
       player.walkT += dt * 13;
     } else {
       player.moving = false;
     }
-    sheep.position.set(player.x, player.moving ? Math.abs(Math.sin(player.walkT)) * 0.18 : 0, player.z);
+    sheep.position.set(player.x, groundY(player.x, player.z) + (player.moving ? Math.abs(Math.sin(player.walkT)) * 0.18 : 0), player.z);
     sheep.rotation.y = angleLerp(sheep.rotation.y, player.yaw, Math.min(1, dt * 12));
     sheep.rotation.z = player.moving ? Math.sin(player.walkT) * 0.06 : 0;
   }
 
   function updateCamera(dt){
+    var gy = groundY(player.x, player.z);
     var tx = player.x + Math.sin(camYaw) * camDist;
     var tz = player.z + Math.cos(camYaw) * camDist;
+    var ty = gy + camHeight;
     var k = Math.min(1, dt * 5);
     camera.position.x += (tx - camera.position.x) * k;
-    camera.position.y += (camHeight - camera.position.y) * k;
+    camera.position.y += (ty - camera.position.y) * k;
     camera.position.z += (tz - camera.position.z) * k;
-    camera.lookAt(player.x, 2.6, player.z);
+    camera.lookAt(player.x, gy + 2.6, player.z);
   }
 
   function updateFishing(dt, t){
@@ -6454,19 +7090,19 @@ three/build/three.module.js:
       bobber.visible = true;
       bobber.position.set(
         lerp(_v1.x, fishing.bobX, k),
-        lerp(Math.max(0.1, _v1.y), 0.1, k) + Math.sin(k * Math.PI) * 2.4,
+        lerp(Math.max(0.1, _v1.y), fishing.bobY, k) + Math.sin(k * Math.PI) * 2.4,
         lerp(_v1.z, fishing.bobZ, k)
       );
       if(k >= 1){
         gameState = 'waiting';
-        bobber.position.set(fishing.bobX, 0.1, fishing.bobZ);
+        bobber.position.set(fishing.bobX, fishing.bobY, fishing.bobZ);
         triggerSplash(fishing.bobX, fishing.bobZ, 0xbfe8ff);
         sfx.splash();
         setHint('等待鱼儿上钩…');
         updateActionBtn();
       }
     } else if(gameState === 'waiting'){
-      bobber.position.y = 0.1 + Math.sin(t * 3) * 0.03;
+      bobber.position.y = fishing.bobY + Math.sin(t * 3) * 0.03;
       fishing.waitT -= dt;
       var tg = fishing.target;
       var near = false;
@@ -6488,7 +7124,7 @@ three/build/three.module.js:
           fishing.peckT += dt;
           var pk = Math.min(1, fishing.peckT / PECK_DUR);
           var dip = Math.max(0, Math.sin(pk * Math.PI));
-          bobber.position.y = 0.1 - dip * 0.14 + Math.sin(t * 3) * 0.03;
+          bobber.position.y = fishing.bobY - dip * 0.14 + Math.sin(t * 3) * 0.03;
           bobber.position.x = fishing.bobX + Math.sin(t * 28) * 0.07 * dip;
           if(pk >= 1){
             fishing.pecking = false;
@@ -6512,7 +7148,7 @@ three/build/three.module.js:
       }
     } else if(gameState === 'bite'){
       fishing.biteT -= dt;
-      bobber.position.y = 0.02 + Math.sin(t * 26) * 0.07;
+      bobber.position.y = fishing.bobY - 0.08 + Math.sin(t * 26) * 0.07;
       bobber.position.x = fishing.bobX + Math.sin(t * 30) * 0.06;
       if(fishing.target){
         fishing.target.attracted = true;
@@ -6544,7 +7180,7 @@ three/build/three.module.js:
     $('tensionFill').style.transform = 'scaleX(' + f.tension.toFixed(3) + ')';
     bobber.position.x = f.bobX + Math.sin(t * 9) * 0.25 * (0.4 + f.tension);
     bobber.position.z = f.bobZ + Math.cos(t * 8) * 0.2 * (0.4 + f.tension);
-    bobber.position.y = 0.06 + Math.sin(t * 14) * 0.04;
+    bobber.position.y = (fishing.bobY || 0.1) - 0.04 + Math.sin(t * 14) * 0.04;
     if(f.target){
       f.target.baitX = bobber.position.x;
       f.target.baitZ = bobber.position.z;
@@ -6600,7 +7236,7 @@ three/build/three.module.js:
     started = true;
     gameState = 'idle';
     startScreenEl.classList.add('hidden');
-    setHint('走到河边或海边抛竿 · 拖动画面可转视角');
+    setHint('小岛沙滩上靠近海边抛竿 · 拖动画面可转视角');
     updateActionBtn();
     sfx.click();
   }
@@ -6611,6 +7247,10 @@ three/build/three.module.js:
       e.preventDefault();
       if(e.repeat) return;
       onActionDown();
+      return;
+    }
+    if(e.code === 'KeyB'){
+      if(!e.repeat && started) eatFruit();
       return;
     }
     if(e.code === 'ArrowUp' || e.code === 'KeyW') input.up = 1;
@@ -6735,7 +7375,7 @@ three/build/three.module.js:
     if(dt > 0.25) dt = 0.25;
     lastT = t;
 
-    updateWater(waterRiver, t, 0.055, 0.55, 1.1);
+    if(waterRiver) updateWater(waterRiver, t, 0.055, 0.55, 1.1);
     updateWater(waterSea, t, 0.07, 0.5, 0.9);
 
     for(var ci = 0; ci < clouds.length; ci++){
@@ -6762,11 +7402,16 @@ three/build/three.module.js:
       updateFishing(dt, t);
       updatePort(dt, t);
       updateSheepRig(dt, t);
+      updateFruits(dt, t);
       if(gameState === 'idle' && !uiLock){
         if(nearCoin()) setHint(fishBag > 0 ? ('按空格 / 点击画面：卖鱼（鱼篓 ' + fishBag + ' 条，+' + Math.round(fishBag * 10 * (curRod().gold || 1)) + ' 金币）') : '金币小屋：鱼篓是空的，先去钓几条鱼吧');
         else if(nearShop()) setHint('按空格 / 点击画面：进入鱼竿商店');
         else if(nearPort()) setHint('按空格 / 点击画面：进入港口（买渔船 40 / 雇员工 10）');
-        else if(hintCache.indexOf('按空格') === 0 || hintCache.indexOf('金币小屋') === 0) setHint('走到河边或海边抛竿 · 拖动画面可转视角');
+        else if(nearResident()) setHint('按空格：和 ' + nearResident().cfg.name + ' 打招呼');
+        else if(nearTree()) setHint('按空格 / 点击画面：摇果树摘果子（按 B 吃果子）');
+        else if(nearFire()) setHint('按空格：点燃 / 熄灭洞里的篝火');
+        else if(Math.sqrt((player.x - 0) * (player.x - 0) + (player.z - 168) * (player.z - 168)) < 26) setHint('这是咩咩自己打造的山洞，歇会儿再去钓鱼吧');
+        else if(hintCache.indexOf('按空格') === 0 || hintCache.indexOf('金币小屋') === 0) setHint('小岛沙滩上靠近海边抛竿 · 拖动画面可转视角');
       }
       if(curRod().trail === 'sakura' && bobber.visible){
         trailT -= dt;
@@ -6781,6 +7426,7 @@ three/build/three.module.js:
       sunLight.target.updateMatrixWorld();
     }
     if(waterSparkle) waterSparkle.material.opacity = 0.3 + 0.45 * Math.abs(Math.sin(t * 1.8));
+    if(gullRing) gullRing.rotation.y = t * 0.07;
     updateSplash(dt);
     updateLine();
 
@@ -6824,12 +7470,12 @@ three/build/three.module.js:
   var BASIC_ROD = { id: 'basic', name: '新手竹竿', price: 0, color: 0x8a5a3a, bobber: 0xff4a5a, desc: '最朴素的新手鱼竿' };
   var gold = 0, fishBag = 0, ownedRods = {}, equippedRod = 'basic';
   var rodMesh = null, bobberMat = null;
-  var coinHousePos = { x: 70, z: 10 }, shopPos = { x: -70, z: 10 };
+  var coinHousePos = { x: 118, z: 258 }, shopPos = { x: -118, z: 258 };
   var trailT = 0;
   var charging = false, chargePower = 0;
   var trailPool = [];
   try {
-    var savedRods = JSON.parse(localStorage.getItem('miemie_rods_v2') || '{}');
+    var savedRods = JSON.parse(storeGet('miemie_rods_v2') || '{}');
     if(savedRods && typeof savedRods === 'object'){
       if(typeof savedRods.gold === 'number') gold = savedRods.gold;
       if(typeof savedRods.bag === 'number') fishBag = savedRods.bag;
@@ -6843,7 +7489,7 @@ three/build/three.module.js:
     return BASIC_ROD;
   }
   function saveRods(){
-    try { localStorage.setItem('miemie_rods_v2', JSON.stringify({ gold: gold, bag: fishBag, owned: ownedRods, eq: equippedRod })); } catch (err) { /* 忽略 */ }
+    try { storeSet('miemie_rods_v2', JSON.stringify({ gold: gold, bag: fishBag, owned: ownedRods, eq: equippedRod })); } catch (err) { /* 忽略 */ }
   }
   function updateGoldHud(){
     $('coinVal').textContent = String(gold);
@@ -6969,7 +7615,7 @@ three/build/three.module.js:
     var sign = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 2.1), new THREE.MeshBasicMaterial({ map: makeSignTexture('金币', '#fff3c4', '#a85a00'), side: THREE.DoubleSide }));
     sign.position.set(0, 5.8, 3.6);
     g.add(sign);
-    g.position.set(coinHousePos.x, 0, coinHousePos.z);
+    g.position.set(coinHousePos.x, groundY(coinHousePos.x, coinHousePos.z), coinHousePos.z);
     scene.add(g);
 
     /* 鱼竿商店 */
@@ -6996,7 +7642,7 @@ three/build/three.module.js:
       r.rotation.z = 0.25 - i * 0.1;
       g2.add(r);
     }
-    g2.position.set(shopPos.x, 0, shopPos.z);
+    g2.position.set(shopPos.x, groundY(shopPos.x, shopPos.z), shopPos.z);
     scene.add(g2);
 
     /* 樱花拖尾粒子池 */
@@ -7082,12 +7728,15 @@ three/build/three.module.js:
 
   loadOutfits();
   loadPort();
+  loadHunger();
+  updateHungerHud();
   loadLoan();
   updateLoanHud();
   document.getElementById('outfitBtn').addEventListener('click', openOutfitShop);
   document.getElementById('outfitClose').addEventListener('click', closeOutfitShop);
   document.getElementById('ccCanvas').addEventListener('click', openChestNow);
   document.getElementById('showBtn').addEventListener('click', toggleShowOff);
+  document.getElementById('eatBtn').addEventListener('click', eatFruit);
   document.getElementById('portBoatBtn').addEventListener('click', buyBoat);
   document.getElementById('portStaffBtn').addEventListener('click', hireStaff);
   document.getElementById('portClose').addEventListener('click', closePort);
